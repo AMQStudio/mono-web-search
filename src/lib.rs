@@ -1,4 +1,4 @@
-//! Waist-2 (`monoagens.body.v1`) Web Search and SSRF-guarded Fetch capability plugin (`plugin-web-search`).
+//! Waist-2 (`monoharness.body.v1`) Web Search and SSRF-guarded Fetch capability plugin (`plugin-web-search`).
 //!
 //! Declares capabilities `web.fetch` and `web.search` under place `cap:web-search`, enforcing
 //! fail-closed SSRF validation across initial URLs, resolved IP addresses, and every redirect hop.
@@ -18,10 +18,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use monoagens_body_kit::{
+use monoharness_body_kit::{
     HonestCueThresholds, capability_schema_hash, make_refused_receipt, make_terminal_receipt,
 };
-use monoagens_body_sdk::{
+use monoharness_body_sdk::{
     ActionCancelParams, ActionCancelResult, ActionExecuteParams, ActionExecuteResult, ActionId,
     ApprovalResolveParams, ApprovalResolveResult, Audience, BodyDiscoverParams, BodyDiscoverResult,
     BodyHandler, BodyId, BodyShutdownParams, BodyShutdownResult, CURRENT_PROTOCOL_VERSION,
@@ -457,7 +457,7 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> BodyHandler for WebSearchBod
         }
 
         let is_delivery_probe = params.payload.as_bytes() == b"delivery-timing-probe"
-            || params.headers.meta.get("org.monoagens.delivery_probe")
+            || params.headers.meta.get("org.monoharness.delivery_probe")
                 == Some(&MetaValue::Bool(true));
         if is_delivery_probe {
             let detail = json!({
@@ -557,7 +557,7 @@ fn refused_result(
     capability_id: CapabilityId,
     reason_code: &str,
     detail: impl Into<String>,
-    h_act: Option<monoagens_body_sdk::HAct>,
+    h_act: Option<monoharness_body_sdk::HAct>,
     now_ms: u64,
 ) -> ActionExecuteResult {
     ActionExecuteResult {
@@ -578,7 +578,7 @@ fn done_result(
     capability_id: CapabilityId,
     delivered_units: u64,
     detail: String,
-    h_act: Option<monoagens_body_sdk::HAct>,
+    h_act: Option<monoharness_body_sdk::HAct>,
     now_ms: u64,
 ) -> ActionExecuteResult {
     ActionExecuteResult {
@@ -603,7 +603,7 @@ fn failed_result(
     capability_id: CapabilityId,
     reason_code: &str,
     detail: String,
-    h_act: Option<monoagens_body_sdk::HAct>,
+    h_act: Option<monoharness_body_sdk::HAct>,
     now_ms: u64,
 ) -> ActionExecuteResult {
     ActionExecuteResult {

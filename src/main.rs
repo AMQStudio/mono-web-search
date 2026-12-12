@@ -4,7 +4,7 @@
 
 use std::io;
 
-use monoagens_body_kit::PersistentBodyRuntime;
+use monoharness_body_kit::PersistentBodyRuntime;
 use plugin_web_search::{WebSearchBody, WebSearchConfig, resolve_state_dir_from_env};
 
 fn main() {

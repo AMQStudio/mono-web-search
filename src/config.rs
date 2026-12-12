@@ -1,8 +1,8 @@
 //! Self-managed plugin configuration and state directory resolution for `plugin-web-search`.
 //!
-//! Reads `MONOAGENS_PLUGIN_CONFIG` (auto-generating a commented default `web-search.toml`
+//! Reads `MONOHARNESS_PLUGIN_CONFIG` (auto-generating a commented default `web-search.toml`
 //! on first run only when the env var is set and non-empty) and resolves state persistence
-//! via `MONOAGENS_PLUGIN_STATE_DIR` with fallback to `MONOAGENS_BODY_STATE_DIR`.
+//! via `MONOHARNESS_PLUGIN_STATE_DIR` with fallback to `MONOHARNESS_BODY_STATE_DIR`.
 //!
 //! API keys (`TAVILY_API_KEY`, `BRAVE_API_KEY`) are read strictly from process environment
 //! variables and are never written to `web-search.toml` or logged.
@@ -12,14 +12,14 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use monoagens_body_kit::load_state_dir_from_env;
+use monoharness_body_kit::load_state_dir_from_env;
 use serde::{Deserialize, Serialize};
 
 /// Environment variable pointing to the plugin's self-managed TOML config file.
-pub const ENV_PLUGIN_CONFIG: &str = "MONOAGENS_PLUGIN_CONFIG";
+pub const ENV_PLUGIN_CONFIG: &str = "MONOHARNESS_PLUGIN_CONFIG";
 
 /// Environment variable pointing to the plugin's self-managed state directory.
-pub const ENV_PLUGIN_STATE_DIR: &str = "MONOAGENS_PLUGIN_STATE_DIR";
+pub const ENV_PLUGIN_STATE_DIR: &str = "MONOHARNESS_PLUGIN_STATE_DIR";
 
 /// Environment variable for Tavily API key (never persisted to TOML).
 pub const ENV_TAVILY_API_KEY: &str = "TAVILY_API_KEY";
@@ -196,7 +196,7 @@ const fn default_max_results_val() -> usize {
     DEFAULT_MAX_RESULTS
 }
 
-/// Self-managed configuration loaded from `web-search.toml` (`MONOAGENS_PLUGIN_CONFIG`).
+/// Self-managed configuration loaded from `web-search.toml` (`MONOHARNESS_PLUGIN_CONFIG`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebSearchConfig {
@@ -237,9 +237,9 @@ impl Default for WebSearchConfig {
 }
 
 impl WebSearchConfig {
-    /// Loads configuration from `MONOAGENS_PLUGIN_CONFIG` if set and non-empty.
+    /// Loads configuration from `MONOHARNESS_PLUGIN_CONFIG` if set and non-empty.
     ///
-    /// - When `MONOAGENS_PLUGIN_CONFIG` is unset or empty, returns [`Self::default()`] without
+    /// - When `MONOHARNESS_PLUGIN_CONFIG` is unset or empty, returns [`Self::default()`] without
     ///   creating any files on disk (safe for conformance runs).
     /// - When set to a non-existent path, creates parent directories, writes a commented
     ///   default `web-search.toml`, and returns [`Self::default()`].
@@ -329,7 +329,7 @@ impl WebSearchConfig {
         let ext_image_toml = format_toml_string(&self.searxng.image);
         let ext_impersonate_toml = format_toml_string(&self.searxng.tls_impersonate);
         format!(
-            "# MonoAgens Web Search plugin configuration (self-managed)\n\
+            "# MonoHarness Web Search plugin configuration (self-managed)\n\
              # API keys (TAVILY_API_KEY, BRAVE_API_KEY) are read strictly from process env vars.\n\
              version = {}\n\n\
              # Ordered search provider fallback chain\n\
@@ -381,8 +381,8 @@ impl WebSearchConfig {
     }
 }
 
-/// Resolves the state directory from `MONOAGENS_PLUGIN_STATE_DIR` first,
-/// falling back to `MONOAGENS_BODY_STATE_DIR`.
+/// Resolves the state directory from `MONOHARNESS_PLUGIN_STATE_DIR` first,
+/// falling back to `MONOHARNESS_BODY_STATE_DIR`.
 #[must_use]
 pub fn resolve_state_dir_from_env() -> Option<PathBuf> {
     env::var_os(ENV_PLUGIN_STATE_DIR)

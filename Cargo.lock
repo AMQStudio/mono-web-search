@@ -710,27 +710,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "monoagens-body-kit"
+name = "monoharness-body-kit"
 version = "0.1.0"
 dependencies = [
- "monoagens-body-sdk",
- "monoagens-protocol",
+ "monoharness-body-sdk",
+ "monoharness-protocol",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "monoagens-body-sdk"
+name = "monoharness-body-sdk"
 version = "0.1.0"
 dependencies = [
- "monoagens-protocol",
+ "monoharness-protocol",
  "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "monoagens-protocol"
+name = "monoharness-protocol"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -776,8 +776,8 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plugin-web-search"
 version = "0.1.0"
 dependencies = [
- "monoagens-body-kit",
- "monoagens-body-sdk",
+ "monoharness-body-kit",
+ "monoharness-body-sdk",
  "reqwest",
  "serde",
  "serde_json",

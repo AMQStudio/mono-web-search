@@ -8,8 +8,8 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use monoagens_body_kit::PersistentBodyRuntime;
-use monoagens_body_sdk::{
+use monoharness_body_kit::PersistentBodyRuntime;
+use monoharness_body_sdk::{
     ActionExecuteParams, ActionExecuteResult, ActionId, ActorId, ApprovalResolveParams,
     ApprovalResolveResult, Audience, BodyDiscoverParams, BodyDiscoverResult, BodyId,
     BodyShutdownParams, BodyShutdownResult, CURRENT_PROTOCOL_VERSION, CapabilityId, HAct,
@@ -48,12 +48,12 @@ fn make_test_body(
 
 fn dispatch_rpc<P: serde::Serialize, R: serde::de::DeserializeOwned>(
     runtime: &mut PersistentBodyRuntime,
-    handler: &mut dyn monoagens_body_sdk::BodyHandler,
+    handler: &mut dyn monoharness_body_sdk::BodyHandler,
     id: i64,
     method: Waist2Method,
     params: P,
 ) -> Waist2Response<R> {
-    let req = Waist2Request::new(Some(monoagens_body_sdk::RpcId::Int(id)), method, params);
+    let req = Waist2Request::new(Some(monoharness_body_sdk::RpcId::Int(id)), method, params);
     let line = serde_json::to_string(&req).unwrap();
     let out = runtime.dispatch_line(&line, handler).unwrap();
     serde_json::from_str(&out).unwrap()
@@ -311,7 +311,7 @@ fn provider_chain_uses_searxng_tavily_and_brave_when_configured() {
             &mut body,
             1,
             Waist2Method::ActionExecute,
-            exec_params("sx", "act-sx", "web.search", br#"{"query":"monoagens"}"#),
+            exec_params("sx", "act-sx", "web.search", br#"{"query":"monoharness"}"#),
         );
         let out: SearchOutput =
             serde_json::from_str(resp.result.unwrap().receipt.unwrap().detail.as_deref().unwrap())
@@ -466,11 +466,11 @@ fn binary_auto_initializes_plugin_config_and_prefers_plugin_state_dir() {
 
     let bin = env!("CARGO_BIN_EXE_plugin-web-search");
 
-    // 1. Launch binary with MONOAGENS_PLUGIN_CONFIG & MONOAGENS_PLUGIN_STATE_DIR set.
+    // 1. Launch binary with MONOHARNESS_PLUGIN_CONFIG & MONOHARNESS_PLUGIN_STATE_DIR set.
     let mut child = Command::new(bin)
         .env(ENV_PLUGIN_CONFIG, &config_path)
         .env(ENV_PLUGIN_STATE_DIR, &plugin_state_dir)
-        .env("MONOAGENS_BODY_STATE_DIR", &body_state_dir)
+        .env("MONOHARNESS_BODY_STATE_DIR", &body_state_dir)
         .env(ENV_TAVILY_API_KEY, "secret-env-key-should-not-be-written")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -481,7 +481,7 @@ fn binary_auto_initializes_plugin_config_and_prefers_plugin_state_dir() {
     {
         let stdin = child.stdin.as_mut().unwrap();
         let req = Waist2Request::new(
-            Some(monoagens_body_sdk::RpcId::Int(1)),
+            Some(monoharness_body_sdk::RpcId::Int(1)),
             Waist2Method::BodyDiscover,
             BodyDiscoverParams {
                 headers: Waist2Headers::new("bin-disc-1"),
@@ -508,7 +508,7 @@ fn binary_auto_initializes_plugin_config_and_prefers_plugin_state_dir() {
     assert!(cfg_contents.contains("version = 1"));
     assert!(!cfg_contents.contains("secret-env-key-should-not-be-written"));
 
-    // State persisted under MONOAGENS_PLUGIN_STATE_DIR, NOT MONOAGENS_BODY_STATE_DIR.
+    // State persisted under MONOHARNESS_PLUGIN_STATE_DIR, NOT MONOHARNESS_BODY_STATE_DIR.
     assert!(plugin_state_dir.join("waist2_body_state.json").exists());
     assert!(!body_state_dir.join("waist2_body_state.json").exists());
 
@@ -615,7 +615,7 @@ fn searxng_sidecar_mode_lazily_starts_queries_blocks_ssrf_fetch_and_stops_on_shu
         Ok(HttpResponse {
             status: 200,
             headers: BTreeMap::new(),
-            body: br#"{"results":[{"title":"Sidecar Hit","url":"https://docs.rs/monoagens","content":"Found via managed sidecar"}]}"#.to_vec(),
+            body: br#"{"results":[{"title":"Sidecar Hit","url":"https://docs.rs/monoharness","content":"Found via managed sidecar"}]}"#.to_vec(),
         }),
     );
     let (mock_sidecar, starts, stops) = MockSidecarManager::ok("http://127.0.0.1:18888");
@@ -634,7 +634,7 @@ fn searxng_sidecar_mode_lazily_starts_queries_blocks_ssrf_fetch_and_stops_on_shu
         &mut body,
         1,
         Waist2Method::ActionExecute,
-        exec_params("sc-1", "act-sc-1", "web.search", br#"{"query":"monoagens"}"#),
+        exec_params("sc-1", "act-sc-1", "web.search", br#"{"query":"monoharness"}"#),
     );
     let rcpt = resp.result.unwrap().receipt.unwrap();
     assert_eq!(rcpt.outcome, ReceiptOutcome::Done);

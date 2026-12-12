@@ -29,7 +29,7 @@
   },
   "technical": {
     "binary": "plugin-web-search",
-    "waist2": "monoagens.body.v1",
+    "waist2": "monoharness.body.v1",
     "protocol_version": "1.0",
     "capabilities": ["web.search", "web.fetch"]
   }

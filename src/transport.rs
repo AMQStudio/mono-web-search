@@ -91,7 +91,7 @@ impl LiveWebTransport {
         let client = Client::builder()
             .redirect(Policy::none())
             .timeout(Duration::from_secs(timeout_secs.max(1)))
-            .user_agent("monoagens-web-search/0.1")
+            .user_agent("monoharness-web-search/0.1")
             .build()
             .map_err(|e| format!("failed to build HTTP client: {e}"))?;
         Ok(Self { client })
