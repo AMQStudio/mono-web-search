@@ -12,8 +12,8 @@ name = "plugin-web-search"
 path = "src/main.rs"
 
 [dependencies]
-monoagens-body-kit = { version = "0.1.0", path = "../Mono-SDK/body-kit" }
-monoagens-body-sdk = { version = "0.1.0", path = "../Mono-SDK/sdk/rust" }
+monoagens-body-kit = { version = "0.1.0", path = "../mono-sdk/body-kit" }
+monoagens-body-sdk = { version = "0.1.0", path = "../mono-sdk/sdk/rust" }
 reqwest = { version = "0.13", features = ["blocking", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
