@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: clippy / test
+    runs-on: ubuntu-latest
+    steps:
+      # SDK is unpublished: check out the sibling Mono-SDK repo next to this one.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/Mono-SDK
+          path: Mono-SDK
+      - uses: actions/checkout@v4
+        with:
+          path: Mono-WebSearch
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      # No fmt gate yet: MonoHarness sources are fmt-dirty under current stable rustfmt (pre-existing upstream drift); re-add after upstream `cargo fmt` normalization.
+      - working-directory: Mono-WebSearch
+        run: cargo clippy --all-targets -- -D warnings
+      - working-directory: Mono-WebSearch
+        run: cargo test
