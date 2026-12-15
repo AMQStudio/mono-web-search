@@ -188,7 +188,11 @@ fn search_searxng(
         for item in arr.iter().take(limit) {
             let title = item.get("title").and_then(Value::as_str).unwrap_or("");
             let link = item.get("url").and_then(Value::as_str).unwrap_or("");
-            let snippet = item.get("content").and_then(Value::as_str).unwrap_or("");
+            let snippet = item
+                .get("content")
+                .or_else(|| item.get("snippet"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             push_if_valid(&mut out, title, link, snippet);
         }
     }
@@ -223,7 +227,11 @@ fn search_tavily(
         for item in arr.iter().take(limit) {
             let title = item.get("title").and_then(Value::as_str).unwrap_or("");
             let link = item.get("url").and_then(Value::as_str).unwrap_or("");
-            let snippet = item.get("content").and_then(Value::as_str).unwrap_or("");
+            let snippet = item
+                .get("content")
+                .or_else(|| item.get("snippet"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             push_if_valid(&mut out, title, link, snippet);
         }
     }

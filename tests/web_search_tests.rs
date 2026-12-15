@@ -723,3 +723,122 @@ fn searxng_sidecar_runtime_unavailable_records_diagnostic_and_falls_through() {
     assert_eq!(chain_err.tried[0].reason, "sidecar_runtime_unavailable");
     assert!(chain_err.tried.iter().any(|t| t.provider == "duckduckgo"));
 }
+
+#[test]
+fn searxng_external_mode_queries_proxy_json_and_handles_429() {
+    let transport = MockWebTransport::new();
+    transport.push_route(
+        "http://127.0.0.1:18890/search",
+        Ok(HttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: br#"{"results":[{"title":"Proxy Hit","url":"https://example.org/a","snippet":"cached snippet"}]}"#.to_vec(),
+        }),
+    );
+    transport.push_route(
+        "http://127.0.0.1:18890/search",
+        Ok(HttpResponse {
+            status: 429,
+            headers: BTreeMap::new(),
+            body: br#"{"error":"rate_limited"}"#.to_vec(),
+        }),
+    );
+    transport.push_route(
+        "https://html.duckduckgo.com/html/",
+        Ok(HttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: b"<html></html>".to_vec(),
+        }),
+    );
+
+    let (mock_sidecar, starts, _stops) = MockSidecarManager::err(SidecarError::StartFailed(
+        "external mode must never launch sidecar".to_owned(),
+    ));
+    let mut cfg = WebSearchConfig::default();
+    cfg.searxng.mode = SearxngMode::External;
+    cfg.searxng.url = "http://127.0.0.1:18890".to_owned();
+
+    let mut body = make_test_body(cfg, transport, MockDnsResolver::new(), MemoryEnv::new())
+        .with_sidecar(Box::new(mock_sidecar));
+    let mut runtime = PersistentBodyRuntime::new(None);
+
+    let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+        &mut runtime,
+        &mut body,
+        1,
+        Waist2Method::ActionExecute,
+        exec_params("ext-ok", "act-ext-ok", "web.search", br#"{"query":"monoharness"}"#),
+    );
+    assert_eq!(starts.load(Ordering::SeqCst), 0);
+    let rcpt = resp.result.unwrap().receipt.unwrap();
+    assert_eq!(rcpt.outcome, ReceiptOutcome::Done);
+    let out: SearchOutput = serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
+    assert_eq!(out.provider, "searxng");
+    assert_eq!(out.results[0].snippet, "cached snippet");
+
+    let resp2: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+        &mut runtime,
+        &mut body,
+        2,
+        Waist2Method::ActionExecute,
+        exec_params("ext-429", "act-ext-429", "web.search", br#"{"query":"rate"}"#),
+    );
+    let rcpt2 = resp2.result.unwrap().receipt.unwrap();
+    assert_eq!(rcpt2.outcome, ReceiptOutcome::Failed);
+    let chain_err: SearchChainError =
+        serde_json::from_str(rcpt2.detail.as_deref().unwrap()).unwrap();
+    assert_eq!(chain_err.tried[0].provider, "searxng");
+    assert_eq!(chain_err.tried[0].reason, "http_429");
+}
+
+#[test]
+fn cli_overrides_isolation_body_id_place_and_config_path() {
+    let dir = TempDir::new().unwrap();
+    let bogus_workspace_cfg = dir.path().join("workspace.toml");
+    fs::write(&bogus_workspace_cfg, "root = \"/workspace\"\n").unwrap();
+    let custom_search_cfg = dir.path().join("web-search.toml");
+    let state_dir = dir.path().join("state");
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_plugin-web-search"))
+        .args([
+            "--config",
+            custom_search_cfg.to_str().unwrap(),
+            "--searxng-url",
+            "http://127.0.0.1:18890",
+            "--body-id",
+            "body-web-search",
+            "--place",
+            "saas:web-search",
+        ])
+        .env("MONOHARNESS_PLUGIN_CONFIG", &bogus_workspace_cfg)
+        .env("MONOHARNESS_PLUGIN_STATE_DIR", &state_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn plugin-web-search with CLI args");
+
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        let req = Waist2Request::new(
+            Some(monoharness_body_sdk::RpcId::Int(1)),
+            Waist2Method::BodyDiscover,
+            BodyDiscoverParams {
+                headers: Waist2Headers::new("cli-disc-1"),
+                body_id: None,
+            },
+        );
+        writeln!(stdin, "{}", serde_json::to_string(&req).unwrap()).unwrap();
+        stdin.flush().unwrap();
+    }
+
+    let mut stdout_reader = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout_reader.read_line(&mut line).unwrap();
+    let resp: Waist2Response<BodyDiscoverResult> = serde_json::from_str(&line).unwrap();
+    let res = resp.result.unwrap();
+    assert_eq!(res.body_id.as_str(), "body-web-search");
+    assert_eq!(res.places[0].as_str(), "saas:web-search");
+    assert!(child.wait().unwrap().success());
+    assert!(custom_search_cfg.exists());
+}

@@ -154,6 +154,14 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
         self
     }
 
+    /// Overrides the Waist-2 `body_id` and declared capability `place`.
+    #[must_use]
+    pub fn with_identity(mut self, body_id: BodyId, place: PlaceId) -> Self {
+        self.body_id = body_id;
+        self.place = place;
+        self
+    }
+
     /// Sets the virtual/clock timestamp used for receipts.
     pub fn set_now_ms(&mut self, now_ms: u64) {
         self.clock_now_ms = now_ms;
