@@ -283,6 +283,41 @@ fn search_brave(
     Ok(out)
 }
 
+const DDG_BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn ddg_browser_headers() -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("User-Agent".to_owned(), DDG_BROWSER_USER_AGENT.to_owned()),
+        (
+            "Accept".to_owned(),
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".to_owned(),
+        ),
+        ("Accept-Language".to_owned(), "en-US,en;q=0.9".to_owned()),
+    ])
+}
+
+fn is_ddg_bot_challenge(status: u16, html: &str) -> bool {
+    if status == 202 {
+        return true;
+    }
+    if !parse_duckduckgo_html(html, 1).is_empty() {
+        return false;
+    }
+    let lower = html.to_ascii_lowercase();
+    [
+        "anomaly-modal",
+        "anomaly.js",
+        "/anomaly.html",
+        "challenge-form",
+        "bots use duckduckgo",
+        "unfortunately, bots use",
+        "please complete the following challenge",
+        "cc=bot",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+}
+
 fn search_duckduckgo(
     query: &str,
     limit: usize,
@@ -293,14 +328,76 @@ fn search_duckduckgo(
     url.query_pairs_mut().append_pair("q", query);
 
     let mut req = HttpRequest::get(url.as_str());
-    req.headers = BTreeMap::from([(
-        "Accept".to_owned(),
-        "text/html,application/xhtml+xml".to_owned(),
-    )]);
+    req.headers = ddg_browser_headers();
 
     let resp = send_checked(req, transport)?;
     let html = String::from_utf8_lossy(&resp.body);
-    Ok(parse_duckduckgo_html(&html, limit))
+    let html_challenged = is_ddg_bot_challenge(resp.status, &html);
+    if !html_challenged {
+        let items = parse_duckduckgo_html(&html, limit);
+        if !items.is_empty() {
+            return Ok(items);
+        }
+    }
+
+    let mut lite_url = Url::parse("https://lite.duckduckgo.com/lite/")
+        .map_err(|_| ProviderStepError::Failed("invalid_url".to_owned()))?;
+    lite_url.query_pairs_mut().append_pair("q", query);
+
+    let mut lite_req = HttpRequest::get(lite_url.as_str());
+    lite_req.headers = ddg_browser_headers();
+
+    let lite_resp = match send_checked(lite_req, transport) {
+        Ok(r) => r,
+        Err(err) => {
+            if html_challenged {
+                return Err(ProviderStepError::Failed("bot_challenge".to_owned()));
+            }
+            return Err(err);
+        }
+    };
+    let lite_html = String::from_utf8_lossy(&lite_resp.body);
+    if is_ddg_bot_challenge(lite_resp.status, &lite_html) {
+        return Err(ProviderStepError::Failed("bot_challenge".to_owned()));
+    }
+    let lite_items = parse_duckduckgo_html(&lite_html, limit);
+    if lite_items.is_empty() && html_challenged {
+        return Err(ProviderStepError::Failed("bot_challenge".to_owned()));
+    }
+    Ok(lite_items)
+}
+
+fn classify_transport_error(err: &str) -> String {
+    let lower = err.to_ascii_lowercase();
+    if lower.contains("timeout") || lower.contains("timed out") {
+        return "timeout".to_owned();
+    }
+    if lower.contains("dns_error")
+        || lower.contains("failed to lookup address")
+        || lower.contains("name or service not known")
+        || lower.contains("nodename nor servname")
+        || lower.contains("could not resolve")
+    {
+        return "dns_error".to_owned();
+    }
+    if lower.contains("tls_error")
+        || lower.contains("tls handshake")
+        || lower.contains("ssl")
+        || lower.contains("certificate")
+    {
+        return "tls_error".to_owned();
+    }
+    if lower.contains("connect_error")
+        || lower.contains("connection refused")
+        || lower.contains("connection reset")
+        || lower.contains("connection aborted")
+    {
+        return "connect_error".to_owned();
+    }
+    if lower.contains("body_read_error") || lower.contains("failed reading http response body") {
+        return "body_read_error".to_owned();
+    }
+    "transport_error".to_owned()
 }
 
 fn send_checked(
@@ -309,7 +406,7 @@ fn send_checked(
 ) -> Result<crate::transport::HttpResponse, ProviderStepError> {
     let resp = transport
         .send_request(req)
-        .map_err(|_| ProviderStepError::Failed("transport_error".to_owned()))?;
+        .map_err(|err| ProviderStepError::Failed(classify_transport_error(&err)))?;
     if resp.status >= 400 {
         return Err(ProviderStepError::Failed(format!("http_{}", resp.status)));
     }
@@ -412,8 +509,9 @@ fn extract_class_element_text(slice: &str, class_needle: &str) -> Option<String>
             .next()
             .unwrap_or("");
         if !tag_name.is_empty() && has_html_class(tag_header, class_needle) {
-            let end_marker = format!("</{tag_name}>");
-            if let Some(close_rel) = slice[body_start..].find(&end_marker) {
+            let end_marker = format!("</{}>", tag_name.to_ascii_lowercase());
+            let lower_rest = slice[body_start..].to_ascii_lowercase();
+            if let Some(close_rel) = lower_rest.find(&end_marker) {
                 let raw = &slice[body_start..body_start + close_rel];
                 return Some(strip_inline_tags(raw));
             }
@@ -481,6 +579,8 @@ fn strip_inline_tags(raw: &str) -> String {
 fn unwrap_ddg_redirect(href: &str) -> String {
     let normalized = if href.starts_with("//") {
         format!("https:{href}")
+    } else if href.starts_with('/') {
+        format!("https://duckduckgo.com{href}")
     } else {
         href.to_owned()
     };

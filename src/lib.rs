@@ -413,13 +413,9 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> BodyHandler for WebSearchBod
     }
 
     fn discover_meta(&self) -> Option<serde_json::Value> {
-        Some(serde_json::json!({
-            "display_name": "Web Search",
-            "capability_labels": {
-                "web.search": "Web Search",
-                "web.fetch": "Read Web Pages"
-            }
-        }))
+        monoharness_body_kit::discover_meta_from_plugin_metadata(include_str!(
+            "../plugin-metadata.json"
+        ))
     }
 
     fn execute(&mut self, params: ActionExecuteParams) -> Result<ActionExecuteResult, Waist2Error> {

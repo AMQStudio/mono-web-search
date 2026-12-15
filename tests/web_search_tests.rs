@@ -842,3 +842,201 @@ fn cli_overrides_isolation_body_id_place_and_config_path() {
     assert!(child.wait().unwrap().success());
     assert!(custom_search_cfg.exists());
 }
+
+#[test]
+fn transport_errors_preserve_specific_reasons_instead_of_collapsing() {
+    for (err_msg, expected_reason) in [
+        ("http request failed: connect_error", "connect_error"),
+        ("http request failed: timeout", "timeout"),
+        ("http request failed: dns_error", "dns_error"),
+        ("http request failed: tls_error", "tls_error"),
+    ] {
+        let transport = MockWebTransport::new();
+        transport.push_route("http://127.0.0.1:4320/search", Err(err_msg.to_owned()));
+        transport.push_route("https://html.duckduckgo.com/html/", Err(err_msg.to_owned()));
+        transport.push_route("https://lite.duckduckgo.com/lite/", Err(err_msg.to_owned()));
+
+        let mut cfg = WebSearchConfig::default();
+        cfg.searxng.mode = SearxngMode::External;
+        cfg.searxng.url = "http://127.0.0.1:4320".to_owned();
+
+        let mut body = make_test_body(cfg, transport, MockDnsResolver::new(), MemoryEnv::new());
+        let mut runtime = PersistentBodyRuntime::new(None);
+        let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+            &mut runtime,
+            &mut body,
+            1,
+            Waist2Method::ActionExecute,
+            exec_params("err-kind", "act-err-kind", "web.search", br#"{"query":"test"}"#),
+        );
+        let rcpt = resp.result.unwrap().receipt.unwrap();
+        assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);
+        let chain_err: SearchChainError =
+            serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
+        assert_eq!(chain_err.tried[0].provider, "searxng");
+        assert_eq!(chain_err.tried[0].reason, expected_reason);
+    }
+}
+
+#[test]
+fn duckduckgo_sends_browser_headers_and_falls_back_to_lite_when_html_is_empty() {
+    let transport = MockWebTransport::new();
+    transport.push_route(
+        "https://html.duckduckgo.com/html/",
+        Ok(HttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: b"<html><body><div>No results container</div></body></html>".to_vec(),
+        }),
+    );
+    transport.push_route(
+        "https://lite.duckduckgo.com/lite/",
+        Ok(HttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: br#"
+            <html><body><table>
+              <tr>
+                <td>1.</td>
+                <td><a rel="nofollow" href="/l/?uddg=https%3A%2F%2Frust-lang.org%2F&amp;rut=abc" class='result-link'>Rust <b>Lang</b></a></td>
+              </tr>
+              <tr>
+                <td></td>
+                <td class='result-snippet'>Fast &amp; reliable systems language.</td>
+              </tr>
+            </table></body></html>"#
+                .to_vec(),
+        }),
+    );
+
+    let mut body = make_test_body(
+        WebSearchConfig::default(),
+        transport,
+        MockDnsResolver::new(),
+        MemoryEnv::new(),
+    );
+    let mut runtime = PersistentBodyRuntime::new(None);
+    let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+        &mut runtime,
+        &mut body,
+        1,
+        Waist2Method::ActionExecute,
+        exec_params("ddg-lite", "act-ddg-lite", "web.search", br#"{"query":"rust"}"#),
+    );
+    let rcpt = resp.result.unwrap().receipt.unwrap();
+    assert_eq!(rcpt.outcome, ReceiptOutcome::Done);
+    let out: SearchOutput = serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
+    assert_eq!(out.provider, "duckduckgo");
+    assert_eq!(out.results.len(), 1);
+    assert_eq!(out.results[0].title, "Rust Lang");
+    assert_eq!(out.results[0].url, "https://rust-lang.org/");
+    assert_eq!(out.results[0].snippet, "Fast & reliable systems language.");
+
+    let reqs = body.transport().recorded_requests();
+    assert_eq!(reqs.len(), 2);
+    assert!(reqs[0].url.starts_with("https://html.duckduckgo.com/html/"));
+    assert!(reqs[1].url.starts_with("https://lite.duckduckgo.com/lite/"));
+    for req in &reqs {
+        let ua = req.headers.get("User-Agent").map(String::as_str).unwrap_or("");
+        assert!(ua.contains("Mozilla/5.0"), "expected browser User-Agent, got {ua}");
+        assert!(
+            req.headers
+                .get("Accept-Language")
+                .is_some_and(|v| v.contains("en-US")),
+            "expected Accept-Language header"
+        );
+    }
+}
+
+#[test]
+fn duckduckgo_detects_http_202_and_bot_challenge_html() {
+    // 1. HTTP 202 on both /html/ and /lite/ -> bot_challenge
+    {
+        let transport = MockWebTransport::new();
+        transport.push_route(
+            "https://html.duckduckgo.com/html/",
+            Ok(HttpResponse {
+                status: 202,
+                headers: BTreeMap::new(),
+                body: b"<html><body>Please verify</body></html>".to_vec(),
+            }),
+        );
+        transport.push_route(
+            "https://lite.duckduckgo.com/lite/",
+            Ok(HttpResponse {
+                status: 202,
+                headers: BTreeMap::new(),
+                body: b"<html><body>Challenge</body></html>".to_vec(),
+            }),
+        );
+        let mut body = make_test_body(
+            WebSearchConfig::default(),
+            transport,
+            MockDnsResolver::new(),
+            MemoryEnv::new(),
+        );
+        let mut runtime = PersistentBodyRuntime::new(None);
+        let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+            &mut runtime,
+            &mut body,
+            1,
+            Waist2Method::ActionExecute,
+            exec_params("ddg-202", "act-ddg-202", "web.search", br#"{"query":"test"}"#),
+        );
+        let rcpt = resp.result.unwrap().receipt.unwrap();
+        assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);
+        let chain_err: SearchChainError =
+            serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
+        let ddg = chain_err
+            .tried
+            .iter()
+            .find(|t| t.provider == "duckduckgo")
+            .expect("duckduckgo attempt recorded");
+        assert_eq!(ddg.reason, "bot_challenge");
+    }
+
+    // 2. HTTP 200 anomaly challenge HTML on /html/ and empty on /lite/ -> bot_challenge
+    {
+        let transport = MockWebTransport::new();
+        transport.push_route(
+            "https://html.duckduckgo.com/html/",
+            Ok(HttpResponse {
+                status: 200,
+                headers: BTreeMap::new(),
+                body: b"<html><body><div class=\"anomaly-modal\">Unfortunately, bots use DuckDuckGo too.</div></body></html>".to_vec(),
+            }),
+        );
+        transport.push_route(
+            "https://lite.duckduckgo.com/lite/",
+            Ok(HttpResponse {
+                status: 200,
+                headers: BTreeMap::new(),
+                body: b"<html><body><script src=\"/anomaly.js\"></script></body></html>".to_vec(),
+            }),
+        );
+        let mut body = make_test_body(
+            WebSearchConfig::default(),
+            transport,
+            MockDnsResolver::new(),
+            MemoryEnv::new(),
+        );
+        let mut runtime = PersistentBodyRuntime::new(None);
+        let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
+            &mut runtime,
+            &mut body,
+            2,
+            Waist2Method::ActionExecute,
+            exec_params("ddg-bot-html", "act-ddg-bot-html", "web.search", br#"{"query":"test"}"#),
+        );
+        let rcpt = resp.result.unwrap().receipt.unwrap();
+        assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);
+        let chain_err: SearchChainError =
+            serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
+        let ddg = chain_err
+            .tried
+            .iter()
+            .find(|t| t.provider == "duckduckgo")
+            .expect("duckduckgo attempt recorded");
+        assert_eq!(ddg.reason, "bot_challenge");
+    }
+}

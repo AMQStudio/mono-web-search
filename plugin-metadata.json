@@ -1,8 +1,179 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "web-search",
   "canonical_name": "Web Search",
   "fallback": ["requested", "en", "canonical_name"],
+  "icon_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M4.6 11h12.8\"/><path d=\"M11 4a10.5 10.5 0 0 1 2.7 7 10.5 10.5 0 0 1-2.7 7 10.5 10.5 0 0 1-2.7-7A10.5 10.5 0 0 1 11 4z\"/><path d=\"m20 20-3.8-3.8\"/></svg>",
+  "assistant_scope": "all_assistants",
+  "config_schema": [
+    {
+      "key": "providers",
+      "type": "string_list",
+      "label": {
+        "en": "Search Provider Order",
+        "id": "Urutan Penyedia Pencarian"
+      },
+      "description": {
+        "en": "Ordered fallback chain of search providers (searxng, tavily, brave, duckduckgo).",
+        "id": "Urutan penyedia pencarian cadangan (searxng, tavily, brave, duckduckgo)."
+      },
+      "default": ["searxng", "tavily", "brave", "duckduckgo"],
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "searxng.mode",
+      "type": "select",
+      "label": {
+        "en": "SearXNG Mode",
+        "id": "Mode SearXNG"
+      },
+      "description": {
+        "en": "How SearXNG is run: off, external URL, or managed local sidecar container.",
+        "id": "Cara SearXNG dijalankan: off, URL eksternal, atau kontainer sidecar lokal terkelola."
+      },
+      "default": "off",
+      "required": false,
+      "secret": false,
+      "options": ["off", "external", "sidecar"]
+    },
+    {
+      "key": "searxng.url",
+      "type": "string",
+      "label": {
+        "en": "SearXNG External URL",
+        "id": "URL Eksternal SearXNG"
+      },
+      "description": {
+        "en": "Base URL of an externally hosted SearXNG instance when mode is external.",
+        "id": "URL dasar instansi SearXNG eksternal saat mode diatur ke external."
+      },
+      "default": "",
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "searxng.runtime",
+      "type": "select",
+      "label": {
+        "en": "SearXNG Container Runtime",
+        "id": "Runtime Kontainer SearXNG"
+      },
+      "description": {
+        "en": "Container runtime used when SearXNG mode is sidecar.",
+        "id": "Runtime kontainer yang digunakan saat mode SearXNG adalah sidecar."
+      },
+      "default": "auto",
+      "required": false,
+      "secret": false,
+      "options": ["auto", "podman", "docker"]
+    },
+    {
+      "key": "searxng.port",
+      "type": "number",
+      "label": {
+        "en": "SearXNG Sidecar Port",
+        "id": "Port Sidecar SearXNG"
+      },
+      "description": {
+        "en": "Loopback port bound on 127.0.0.1 when SearXNG sidecar is enabled.",
+        "id": "Port loopback di 127.0.0.1 saat sidecar SearXNG diaktifkan."
+      },
+      "default": 18888,
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "TAVILY_API_KEY",
+      "type": "secret",
+      "label": {
+        "en": "Tavily API Key",
+        "id": "Kunci API Tavily"
+      },
+      "description": {
+        "en": "Optional API key for the Tavily search provider (passed via environment variable).",
+        "id": "Kunci API opsional untuk penyedia pencarian Tavily (diteruskan lewat variabel lingkungan)."
+      },
+      "default": "",
+      "required": false,
+      "secret": true
+    },
+    {
+      "key": "BRAVE_API_KEY",
+      "type": "secret",
+      "label": {
+        "en": "Brave Search API Key",
+        "id": "Kunci API Brave Search"
+      },
+      "description": {
+        "en": "Optional API key for Brave Search (passed via environment variable).",
+        "id": "Kunci API opsional untuk Brave Search (diteruskan lewat variabel lingkungan)."
+      },
+      "default": "",
+      "required": false,
+      "secret": true
+    },
+    {
+      "key": "timeout_secs",
+      "type": "number",
+      "label": {
+        "en": "Request Timeout (Seconds)",
+        "id": "Batas Waktu Permintaan (Detik)"
+      },
+      "description": {
+        "en": "Outbound HTTP timeout in seconds for search and page fetch requests.",
+        "id": "Batas waktu HTTP keluar dalam detik untuk permintaan pencarian dan ambil halaman."
+      },
+      "default": 20,
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "max_redirects",
+      "type": "number",
+      "label": {
+        "en": "Max Redirects",
+        "id": "Pengalihan Maksimum"
+      },
+      "description": {
+        "en": "Maximum SSRF-checked HTTP redirect hops allowed during web.fetch.",
+        "id": "Jumlah maksimum lompatan pengalihan HTTP yang diperiksa SSRF pada web.fetch."
+      },
+      "default": 3,
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "default_max_chars",
+      "type": "number",
+      "label": {
+        "en": "Default Max Fetched Chars",
+        "id": "Batas Karakter Halaman Bawaan"
+      },
+      "description": {
+        "en": "Default maximum extracted characters returned by web.fetch (minimum 200).",
+        "id": "Jumlah karakter maksimum bawaan yang diekstrak oleh web.fetch (minimum 200)."
+      },
+      "default": 12000,
+      "required": false,
+      "secret": false
+    },
+    {
+      "key": "default_max_results",
+      "type": "number",
+      "label": {
+        "en": "Default Max Search Results",
+        "id": "Jumlah Hasil Pencarian Bawaan"
+      },
+      "description": {
+        "en": "Default maximum search results returned by web.search (1 to 10).",
+        "id": "Jumlah maksimum hasil pencarian bawaan yang dikembalikan web.search (1 hingga 10)."
+      },
+      "default": 5,
+      "required": false,
+      "secret": false
+    }
+  ],
   "locales": {
     "en": {
       "display_name": "Web Search",

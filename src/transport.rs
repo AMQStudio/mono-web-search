@@ -5,6 +5,7 @@
 //! deterministic 100% offline unit and integration tests.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::error::Error as StdError;
 use std::io::Read;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -125,9 +126,14 @@ impl WebTransport for LiveWebTransport {
 
         let mut body = Vec::new();
         let mut limited = (&mut resp).take((MAX_RESPONSE_BYTES + 1) as u64);
-        limited
-            .read_to_end(&mut body)
-            .map_err(|e| format!("failed reading HTTP response body: {e}"))?;
+        limited.read_to_end(&mut body).map_err(|e| {
+            let msg = e.to_string().to_ascii_lowercase();
+            if msg.contains("timed out") || msg.contains("timeout") {
+                "http request failed: timeout".to_owned()
+            } else {
+                "http request failed: body_read_error".to_owned()
+            }
+        })?;
         if body.len() > MAX_RESPONSE_BYTES {
             body.truncate(MAX_RESPONSE_BYTES);
         }
@@ -144,8 +150,37 @@ fn redact_error(err: &reqwest::Error) -> String {
     if err.is_timeout() {
         return "timeout".to_owned();
     }
-    if err.is_connect() {
+    let mut chain_text = err.to_string().to_ascii_lowercase();
+    let mut source = err.source();
+    while let Some(src) = source {
+        chain_text.push(' ');
+        chain_text.push_str(&src.to_string().to_ascii_lowercase());
+        source = src.source();
+    }
+    if chain_text.contains("failed to lookup address")
+        || chain_text.contains("name or service not known")
+        || chain_text.contains("nodename nor servname")
+        || chain_text.contains("could not resolve")
+        || chain_text.contains("dns")
+    {
+        return "dns_error".to_owned();
+    }
+    if chain_text.contains("tls")
+        || chain_text.contains("ssl")
+        || chain_text.contains("certificate")
+        || chain_text.contains("handshake")
+    {
+        return "tls_error".to_owned();
+    }
+    if err.is_connect()
+        || chain_text.contains("connection refused")
+        || chain_text.contains("connection reset")
+        || chain_text.contains("connection aborted")
+    {
         return "connect_error".to_owned();
+    }
+    if chain_text.contains("timed out") || chain_text.contains("timeout") {
+        return "timeout".to_owned();
     }
     "transport_error".to_owned()
 }
