@@ -1,0 +1,9 @@
+[contributes.capabilities."web.fetch"]
+kind = "read"
+spill = true
+label = "Read Web Pages"
+
+[contributes.capabilities."web.search"]
+kind = "read"
+spill = true
+label = "Web Search"

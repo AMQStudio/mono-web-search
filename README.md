@@ -11,4 +11,4 @@ cargo test
 cargo build --release   # produces plugin-web-search
 ```
 
-Offline smoke: feed a `body/discover` JSON-RPC line on stdin (no provider calls). Provider keys via env hints `TAVILY_API_KEY`, `BRAVE_API_KEY` (Gateway `secret_hints`). License: Apache-2.0.
+Offline smoke: feed a `body/discover` JSON-RPC line on stdin (no provider calls). Provider keys via env hints `TAVILY_API_KEY`, `BRAVE_API_KEY` (Gateway `secret_hints`). Capability metadata (`kind`, `spill`, `label`) is declared in `mono.plugin.toml`. License: Apache-2.0.
