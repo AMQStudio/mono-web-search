@@ -203,27 +203,5 @@
     "waist2": "monoharness.body.v1",
     "protocol_version": "1.0",
     "capabilities": ["web.search", "web.fetch"]
-  },
-  "capability_meta": {
-    "web.search": {
-      "activity_label_i18n": {
-        "en": "Searching the web",
-        "id": "Mencari di web"
-      },
-      "completed_label_i18n": {
-        "en": "Searched the web",
-        "id": "Mencari di web"
-      }
-    },
-    "web.fetch": {
-      "activity_label_i18n": {
-        "en": "Reading web page",
-        "id": "Membaca halaman web"
-      },
-      "completed_label_i18n": {
-        "en": "Read web page",
-        "id": "Membaca halaman web"
-      }
-    }
   }
 }
