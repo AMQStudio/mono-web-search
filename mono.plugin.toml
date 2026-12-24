@@ -1,5 +1,5 @@
 [contributes.capabilities."web.fetch"]
-kind = "read"
+kind = "network"
 spill = true
 label = "Read Web Pages"
 subject = "url"
@@ -7,7 +7,7 @@ activity.en = { running = "Reading {subject}", done = "Read {subject}" }
 activity.id = { running = "Membaca {subject}", done = "Membaca {subject}" }
 
 [contributes.capabilities."web.search"]
-kind = "read"
+kind = "network"
 spill = true
 label = "Web Search"
 subject = "query"

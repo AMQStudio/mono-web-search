@@ -204,7 +204,7 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
                 "type": "object",
                 "required": ["url"],
                 "properties": {
-                    "url": { "type": "string" },
+                    "url": { "type": "string", "format": "uri" },
                     "max_chars": { "type": "integer", "minimum": 200 }
                 }
             },
@@ -214,7 +214,7 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
         let mut caps = vec![
             CapabilityDescriptor {
                 id: CapabilityId::new("web.fetch"),
-                description: "Fetch a public http/https web page through the SSRF guard and extract normalized text.".to_owned(),
+                description: "Fetch a public http/https web page and extract its text. Prefer addresses from search results or messages: others may need approval.".to_owned(),
                 places: vec![self.place.clone()],
                 flags: CapabilityFlags {
                     communicative: false,
