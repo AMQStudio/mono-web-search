@@ -313,9 +313,16 @@ fn provider_chain_uses_searxng_tavily_and_brave_when_configured() {
             Waist2Method::ActionExecute,
             exec_params("sx", "act-sx", "web.search", br#"{"query":"monoharness"}"#),
         );
-        let out: SearchOutput =
-            serde_json::from_str(resp.result.unwrap().receipt.unwrap().detail.as_deref().unwrap())
-                .unwrap();
+        let out: SearchOutput = serde_json::from_str(
+            resp.result
+                .unwrap()
+                .receipt
+                .unwrap()
+                .detail
+                .as_deref()
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(out.provider, "searxng");
         assert_eq!(out.results[0].url, "https://sx.example");
     }
@@ -345,16 +352,31 @@ fn provider_chain_uses_searxng_tavily_and_brave_when_configured() {
             &mut body,
             2,
             Waist2Method::ActionExecute,
-            exec_params("brave", "act-brave", "web.search", br#"{"query":"brave test"}"#),
+            exec_params(
+                "brave",
+                "act-brave",
+                "web.search",
+                br#"{"query":"brave test"}"#,
+            ),
         );
-        let out: SearchOutput =
-            serde_json::from_str(resp.result.unwrap().receipt.unwrap().detail.as_deref().unwrap())
-                .unwrap();
+        let out: SearchOutput = serde_json::from_str(
+            resp.result
+                .unwrap()
+                .receipt
+                .unwrap()
+                .detail
+                .as_deref()
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(out.provider, "brave");
         assert_eq!(out.results[0].snippet, "Brave desc");
         let reqs = body.transport().recorded_requests();
         assert_eq!(
-            reqs[0].headers.get("X-Subscription-Token").map(String::as_str),
+            reqs[0]
+                .headers
+                .get("X-Subscription-Token")
+                .map(String::as_str),
             Some("BSA-secret-key")
         );
     }
@@ -437,6 +459,7 @@ fn waist2_discover_unknown_capability_and_held_approval_roundtrip() {
             resolved_at_ms: 100.into(),
             signature: None,
             out_of_band_channel: false,
+            reason: None,
         },
     );
     assert!(approve_resp.result.unwrap().applied);
@@ -600,9 +623,16 @@ fn searxng_sidecar_off_by_default_never_starts_sidecar() {
         Waist2Method::ActionExecute,
         exec_params("off-1", "act-off-1", "web.search", br#"{"query":"test"}"#),
     );
-    let out: SearchOutput =
-        serde_json::from_str(resp.result.unwrap().receipt.unwrap().detail.as_deref().unwrap())
-            .unwrap();
+    let out: SearchOutput = serde_json::from_str(
+        resp.result
+            .unwrap()
+            .receipt
+            .unwrap()
+            .detail
+            .as_deref()
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(out.provider, "duckduckgo");
     assert_eq!(starts.load(Ordering::SeqCst), 0);
 }
@@ -634,7 +664,12 @@ fn searxng_sidecar_mode_lazily_starts_queries_blocks_ssrf_fetch_and_stops_on_shu
         &mut body,
         1,
         Waist2Method::ActionExecute,
-        exec_params("sc-1", "act-sc-1", "web.search", br#"{"query":"monoharness"}"#),
+        exec_params(
+            "sc-1",
+            "act-sc-1",
+            "web.search",
+            br#"{"query":"monoharness"}"#,
+        ),
     );
     let rcpt = resp.result.unwrap().receipt.unwrap();
     assert_eq!(rcpt.outcome, ReceiptOutcome::Done);
@@ -697,9 +732,9 @@ fn searxng_sidecar_runtime_unavailable_records_diagnostic_and_falls_through() {
             body: b"unavailable".to_vec(),
         }),
     );
-    let (mock_sidecar, starts, _stops) = MockSidecarManager::err(
-        SidecarError::RuntimeUnavailable("podman/docker missing".to_owned()),
-    );
+    let (mock_sidecar, starts, _stops) = MockSidecarManager::err(SidecarError::RuntimeUnavailable(
+        "podman/docker missing".to_owned(),
+    ));
     let mut cfg = WebSearchConfig::default();
     cfg.searxng.mode = SearxngMode::Sidecar;
 
@@ -712,7 +747,12 @@ fn searxng_sidecar_runtime_unavailable_records_diagnostic_and_falls_through() {
         &mut body,
         1,
         Waist2Method::ActionExecute,
-        exec_params("sc-err", "act-sc-err", "web.search", br#"{"query":"fallback"}"#),
+        exec_params(
+            "sc-err",
+            "act-sc-err",
+            "web.search",
+            br#"{"query":"fallback"}"#,
+        ),
     );
     assert_eq!(starts.load(Ordering::SeqCst), 1);
     let rcpt = resp.result.unwrap().receipt.unwrap();
@@ -768,7 +808,12 @@ fn searxng_external_mode_queries_proxy_json_and_handles_429() {
         &mut body,
         1,
         Waist2Method::ActionExecute,
-        exec_params("ext-ok", "act-ext-ok", "web.search", br#"{"query":"monoharness"}"#),
+        exec_params(
+            "ext-ok",
+            "act-ext-ok",
+            "web.search",
+            br#"{"query":"monoharness"}"#,
+        ),
     );
     assert_eq!(starts.load(Ordering::SeqCst), 0);
     let rcpt = resp.result.unwrap().receipt.unwrap();
@@ -782,7 +827,12 @@ fn searxng_external_mode_queries_proxy_json_and_handles_429() {
         &mut body,
         2,
         Waist2Method::ActionExecute,
-        exec_params("ext-429", "act-ext-429", "web.search", br#"{"query":"rate"}"#),
+        exec_params(
+            "ext-429",
+            "act-ext-429",
+            "web.search",
+            br#"{"query":"rate"}"#,
+        ),
     );
     let rcpt2 = resp2.result.unwrap().receipt.unwrap();
     assert_eq!(rcpt2.outcome, ReceiptOutcome::Failed);
@@ -867,7 +917,12 @@ fn transport_errors_preserve_specific_reasons_instead_of_collapsing() {
             &mut body,
             1,
             Waist2Method::ActionExecute,
-            exec_params("err-kind", "act-err-kind", "web.search", br#"{"query":"test"}"#),
+            exec_params(
+                "err-kind",
+                "act-err-kind",
+                "web.search",
+                br#"{"query":"test"}"#,
+            ),
         );
         let rcpt = resp.result.unwrap().receipt.unwrap();
         assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);
@@ -921,7 +976,12 @@ fn duckduckgo_sends_browser_headers_and_falls_back_to_lite_when_html_is_empty() 
         &mut body,
         1,
         Waist2Method::ActionExecute,
-        exec_params("ddg-lite", "act-ddg-lite", "web.search", br#"{"query":"rust"}"#),
+        exec_params(
+            "ddg-lite",
+            "act-ddg-lite",
+            "web.search",
+            br#"{"query":"rust"}"#,
+        ),
     );
     let rcpt = resp.result.unwrap().receipt.unwrap();
     assert_eq!(rcpt.outcome, ReceiptOutcome::Done);
@@ -937,8 +997,15 @@ fn duckduckgo_sends_browser_headers_and_falls_back_to_lite_when_html_is_empty() 
     assert!(reqs[0].url.starts_with("https://html.duckduckgo.com/html/"));
     assert!(reqs[1].url.starts_with("https://lite.duckduckgo.com/lite/"));
     for req in &reqs {
-        let ua = req.headers.get("User-Agent").map(String::as_str).unwrap_or("");
-        assert!(ua.contains("Mozilla/5.0"), "expected browser User-Agent, got {ua}");
+        let ua = req
+            .headers
+            .get("User-Agent")
+            .map(String::as_str)
+            .unwrap_or("");
+        assert!(
+            ua.contains("Mozilla/5.0"),
+            "expected browser User-Agent, got {ua}"
+        );
         assert!(
             req.headers
                 .get("Accept-Language")
@@ -981,7 +1048,12 @@ fn duckduckgo_detects_http_202_and_bot_challenge_html() {
             &mut body,
             1,
             Waist2Method::ActionExecute,
-            exec_params("ddg-202", "act-ddg-202", "web.search", br#"{"query":"test"}"#),
+            exec_params(
+                "ddg-202",
+                "act-ddg-202",
+                "web.search",
+                br#"{"query":"test"}"#,
+            ),
         );
         let rcpt = resp.result.unwrap().receipt.unwrap();
         assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);
@@ -1026,7 +1098,12 @@ fn duckduckgo_detects_http_202_and_bot_challenge_html() {
             &mut body,
             2,
             Waist2Method::ActionExecute,
-            exec_params("ddg-bot-html", "act-ddg-bot-html", "web.search", br#"{"query":"test"}"#),
+            exec_params(
+                "ddg-bot-html",
+                "act-ddg-bot-html",
+                "web.search",
+                br#"{"query":"test"}"#,
+            ),
         );
         let rcpt = resp.result.unwrap().receipt.unwrap();
         assert_eq!(rcpt.outcome, ReceiptOutcome::Failed);

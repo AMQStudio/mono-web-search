@@ -25,9 +25,9 @@ use monoharness_body_sdk::{
     ActionCancelParams, ActionCancelResult, ActionExecuteParams, ActionExecuteResult, ActionId,
     ApprovalResolveParams, ApprovalResolveResult, Audience, BodyDiscoverParams, BodyDiscoverResult,
     BodyHandler, BodyId, BodyShutdownParams, BodyShutdownResult, CURRENT_PROTOCOL_VERSION,
-    CapabilityDescriptor, CapabilityFlags, CapabilityId, MetaValue, PerceptEmitParams,
-    PerceptEmitResult, PlaceId, ReceiptOutcome, TerminationReason, Time, Waist2Error,
-    sort_capabilities,
+    CapabilityDescriptor, CapabilityFlags, CapabilityId, CapabilityKind, MetaValue,
+    PerceptEmitParams, PerceptEmitResult, PlaceId, ReceiptOutcome, TerminationReason, Time,
+    Waist2Error, sort_capabilities,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -214,30 +214,34 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
         let mut caps = vec![
             CapabilityDescriptor {
                 id: CapabilityId::new("web.fetch"),
-                description: "Fetch a public http/https web page through the SSRF guard and extract normalized text. Payload JSON: {\"url\": string, \"max_chars\"?: int}".to_owned(),
+                description: "Fetch a public http/https web page through the SSRF guard and extract normalized text.".to_owned(),
                 places: vec![self.place.clone()],
                 flags: CapabilityFlags {
                     communicative: false,
                     identity_changing: false,
                     irreversible: false,
+                    kind: Some(CapabilityKind::Network),
                     ..CapabilityFlags::default()
                 },
                 typical_latency_ms: 500,
                 capability_schema_hash: capability_schema_hash(&fetch_schema),
+                parameters: Some(fetch_schema["input"].clone()),
                 sensed_effect: None,
             },
             CapabilityDescriptor {
                 id: CapabilityId::new("web.search"),
-                description: "Search the web via configured provider fallback chain (searxng -> tavily -> brave -> duckduckgo). Payload JSON: {\"query\": string, \"max_results\"?: int}".to_owned(),
+                description: "Search the web via configured provider fallback chain (searxng -> tavily -> brave -> duckduckgo).".to_owned(),
                 places: vec![self.place.clone()],
                 flags: CapabilityFlags {
                     communicative: false,
                     identity_changing: false,
                     irreversible: false,
+                    kind: Some(CapabilityKind::Network),
                     ..CapabilityFlags::default()
                 },
                 typical_latency_ms: 500,
                 capability_schema_hash: capability_schema_hash(&search_schema),
+                parameters: Some(search_schema["input"].clone()),
                 sensed_effect: None,
             },
         ];

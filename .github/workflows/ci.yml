@@ -22,8 +22,9 @@ jobs:
           path: mono-web-search
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
-      # No fmt gate yet: MonoHarness sources are fmt-dirty under current stable rustfmt (pre-existing upstream drift); re-add after upstream `cargo fmt` normalization.
+          components: rustfmt, clippy
+      - working-directory: mono-web-search
+        run: cargo fmt --check
       - working-directory: mono-web-search
         run: cargo clippy --all-targets -- -D warnings
       - working-directory: mono-web-search

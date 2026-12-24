@@ -425,7 +425,10 @@ impl MemoryEnv {
 
 impl EnvSource for MemoryEnv {
     fn get_nonempty(&self, name: &str) -> Option<String> {
-        self.vars.get(name).filter(|v| !v.trim().is_empty()).cloned()
+        self.vars
+            .get(name)
+            .filter(|v| !v.trim().is_empty())
+            .cloned()
     }
 }
 

@@ -461,7 +461,10 @@ pub fn parse_duckduckgo_html(html: &str, limit: usize) -> Vec<SearchResultItem> 
     results
 }
 
-fn find_anchor_with_class(slice: &str, class_needle: &str) -> Option<(usize, usize, String, String)> {
+fn find_anchor_with_class(
+    slice: &str,
+    class_needle: &str,
+) -> Option<(usize, usize, String, String)> {
     let mut scan = 0usize;
     while let Some(rel_lt) = slice[scan..].find("<a") {
         let start = scan + rel_lt;
@@ -522,11 +525,8 @@ fn extract_class_element_text(slice: &str, class_needle: &str) -> Option<String>
 }
 
 fn has_html_class(attrs: &str, target: &str) -> bool {
-    extract_attr(attrs, "class").is_some_and(|classes| {
-        classes
-            .split_ascii_whitespace()
-            .any(|cls| cls == target)
-    })
+    extract_attr(attrs, "class")
+        .is_some_and(|classes| classes.split_ascii_whitespace().any(|cls| cls == target))
 }
 
 fn extract_attr(attrs: &str, name: &str) -> Option<String> {
@@ -535,8 +535,7 @@ fn extract_attr(attrs: &str, name: &str) -> Option<String> {
     let mut idx = 0usize;
     while let Some(found) = lower[idx..].find(&needle) {
         let pos = idx + found;
-        let boundary_ok = pos == 0
-            || attrs.as_bytes()[pos - 1].is_ascii_whitespace();
+        let boundary_ok = pos == 0 || attrs.as_bytes()[pos - 1].is_ascii_whitespace();
         if !boundary_ok {
             idx = pos + needle.len();
             continue;

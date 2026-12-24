@@ -164,7 +164,10 @@ impl SearxngSidecarManager for ContainerSidecarManager {
             "-p",
             &format!("127.0.0.1:{}:8080", cfg.port),
             "-v",
-            &format!("{}:/etc/searxng/settings.yml:ro", provisioned.settings_path.display()),
+            &format!(
+                "{}:/etc/searxng/settings.yml:ro",
+                provisioned.settings_path.display()
+            ),
             "-e",
             &format!("SEARXNG_BASE_URL={expected_url}/"),
             "-e",
@@ -308,10 +311,7 @@ fn provision_searxng_dir(
     let settings_path = dir.join("settings.yml");
     let yaml = render_searxng_settings_yaml(&secret_key);
     fs::write(&settings_path, yaml).map_err(|e| {
-        SidecarError::ProvisionFailed(format!(
-            "failed writing '{}': {e}",
-            settings_path.display()
-        ))
+        SidecarError::ProvisionFailed(format!("failed writing '{}': {e}", settings_path.display()))
     })?;
     set_file_world_readable(&settings_path);
 
@@ -320,10 +320,7 @@ fn provision_searxng_dir(
     } else {
         let p = dir.join("py");
         fs::create_dir_all(&p).map_err(|e| {
-            SidecarError::ProvisionFailed(format!(
-                "failed creating '{}': {e}",
-                p.display()
-            ))
+            SidecarError::ProvisionFailed(format!("failed creating '{}': {e}", p.display()))
         })?;
         set_dir_world_readable(&p);
         let sitecustomize = p.join("sitecustomize.py");
@@ -376,7 +373,8 @@ fn generate_hex_secret_32() -> String {
             .duration_since(UNIX_EPOCH)
             .map_or(0u128, |d| d.as_nanos());
         let pid = u64::from(std::process::id());
-        let mut state = (nanos as u64) ^ ((nanos >> 64) as u64) ^ pid.rotate_left(17) ^ 0x9e37_79b9_7f4a_7c15;
+        let mut state =
+            (nanos as u64) ^ ((nanos >> 64) as u64) ^ pid.rotate_left(17) ^ 0x9e37_79b9_7f4a_7c15;
         for chunk in bytes.as_chunks_mut::<8>().0 {
             state ^= state << 13;
             state ^= state >> 7;
@@ -423,7 +421,9 @@ fn is_container_running(runtime: &str, name: &str) -> bool {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .is_ok_and(|out| out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "true")
+        .is_ok_and(|out| {
+            out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "true"
+        })
 }
 
 fn wait_until_ready(
@@ -443,7 +443,8 @@ fn wait_until_ready(
             return Ok(());
         }
         polls += 1;
-        if polls.is_multiple_of(4) && !is_container_running(managed.runtime, &managed.container_name)
+        if polls.is_multiple_of(4)
+            && !is_container_running(managed.runtime, &managed.container_name)
         {
             return Err(SidecarError::StartFailed(format!(
                 "searxng sidecar container '{}' exited before becoming ready",
