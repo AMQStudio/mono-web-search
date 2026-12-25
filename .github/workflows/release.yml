@@ -73,7 +73,7 @@ jobs:
           STAGE="mono-web-search-${TAG}-${TARGET}"
           mkdir -p "${STAGE}"
           cp "mono-web-search/target/${TARGET}/release/plugin-web-search" "${STAGE}/plugin-web-search"
-          cp mono-web-search/LICENSE mono-web-search/README.md mono-web-search/mono.plugin.toml "${STAGE}/"
+          cp mono-web-search/LICENSE mono-web-search/README.md mono-web-search/mono.plugin.toml mono-web-search/plugin-metadata.json "${STAGE}/"
           tar -czf "${STAGE}.tar.gz" "${STAGE}"
           sha256sum "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256"
           {
@@ -93,7 +93,7 @@ jobs:
           $stage = "mono-web-search-$tag-$env:TARGET"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Copy-Item "mono-web-search\target\$env:TARGET\release\plugin-web-search.exe" "$stage\plugin-web-search.exe"
-          Copy-Item mono-web-search\LICENSE, mono-web-search\README.md, mono-web-search\mono.plugin.toml "$stage\"
+          Copy-Item mono-web-search\LICENSE, mono-web-search\README.md, mono-web-search\mono.plugin.toml, mono-web-search\plugin-metadata.json "$stage\"
           Compress-Archive -Path $stage -DestinationPath "$stage.zip" -Force
           $hash = (Get-FileHash -Path "$stage.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $stage.zip" | Set-Content -Path "$stage.zip.sha256" -NoNewline
