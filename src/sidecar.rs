@@ -151,6 +151,9 @@ fn quietly(runtime: &str, args: &[&str]) -> bool {
 impl SearxngSidecarManager for ContainerSidecarManager {
     fn prepare(&self, cfg: &SearxngExtensionConfig) {
         if let Ok(runtime) = detect_container_runtime(cfg.runtime) {
+            if let Some(state) = &self.state_dir {
+                remove_left_over(runtime, &state.join("searxng"));
+            }
             self.has_image(runtime, cfg.image.trim());
         }
     }
@@ -201,12 +204,8 @@ impl SearxngSidecarManager for ContainerSidecarManager {
         let provisioned = provision_searxng_dir(&work_dir, cfg)?;
         let container_name = format!("monoharness-searxng-{port}");
 
-        // Only a container of this installation is removed, left over after a power cut.
-        let name_file = work_dir.join("container");
-        if let Ok(old) = fs::read_to_string(&name_file) {
-            quietly(runtime, &["rm", "-f", old.trim()]);
-        }
-        let _ = fs::write(&name_file, &container_name);
+        remove_left_over(runtime, &work_dir);
+        let _ = fs::write(work_dir.join(NAME_FILE), &container_name);
 
         let mut cmd = Command::new(runtime);
         cmd.args([
@@ -291,6 +290,17 @@ impl SearxngSidecarManager for ContainerSidecarManager {
 impl Drop for ContainerSidecarManager {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+/// Holds the name of the container that this installation started last.
+const NAME_FILE: &str = "container";
+
+/// Removes the container of this installation that a power cut left running.
+fn remove_left_over(runtime: &str, work_dir: &Path) {
+    if let Ok(old) = fs::read_to_string(work_dir.join(NAME_FILE)) {
+        quietly(runtime, &["rm", "-f", old.trim()]);
+        let _ = fs::remove_file(work_dir.join(NAME_FILE));
     }
 }
 
