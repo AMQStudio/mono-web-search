@@ -54,8 +54,9 @@ pub const MAX_SEARCH_RESULTS: usize = 10;
 /// Default container image for the managed SearXNG sidecar extension.
 pub const DEFAULT_SEARXNG_IMAGE: &str = "docker.io/searxng/searxng:latest";
 
-/// Default localhost port bound by the managed SearXNG sidecar extension.
-pub const DEFAULT_SEARXNG_PORT: u16 = 18_888;
+/// Localhost port of the managed SearXNG. `0` takes a free one, so that two installations on one
+/// computer do not meet.
+pub const DEFAULT_SEARXNG_PORT: u16 = 0;
 
 /// Default readiness timeout (seconds) when lazily starting the SearXNG sidecar.
 pub const DEFAULT_SEARXNG_STARTUP_TIMEOUT_SECS: u64 = 25;
@@ -70,12 +71,12 @@ pub const DEFAULT_SEARXNG_TLS_IMPERSONATE: &str = "chrome110";
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SearxngMode {
-    /// Do not start a sidecar. Legacy `searxng_url` / `SEARXNG_URL` still works if set.
-    #[default]
+    /// Never start a container. An address (`searxng_url`, `SEARXNG_URL`) still works.
     Off,
     /// Query an externally hosted SearXNG URL (`[searxng].url`, `searxng_url`, or `SEARXNG_URL`).
     External,
-    /// Lazily launch and manage a local SearXNG container via Podman or Docker.
+    /// Run SearXNG on this computer with Podman or Docker, unless an address of one is given.
+    #[default]
     Sidecar,
 }
 
@@ -150,7 +151,7 @@ pub struct SearxngExtensionConfig {
 impl Default for SearxngExtensionConfig {
     fn default() -> Self {
         Self {
-            mode: SearxngMode::Off,
+            mode: SearxngMode::default(),
             url: String::new(),
             runtime: ContainerRuntime::Auto,
             image: default_searxng_image(),
@@ -346,9 +347,9 @@ impl WebSearchConfig {
              default_max_chars = {}\n\n\
              # Default maximum search results returned by web.search (1..=10)\n\
              default_max_results = {}\n\n\
-             # Opt-in SearXNG sidecar / external extension settings\n\
+             # SearXNG, the search that needs no key\n\
              [searxng]\n\
-             # \"off\" | \"external\" | \"sidecar\" (managed local Podman/Docker container)\n\
+             # \"sidecar\" (runs here with Podman or Docker) | \"external\" (at url) | \"off\"\n\
              mode = {}\n\
              # External SearXNG base URL when mode = \"external\"\n\
              url = {}\n\
@@ -356,7 +357,7 @@ impl WebSearchConfig {
              runtime = {}\n\
              # Container image used when mode = \"sidecar\"\n\
              image = {}\n\
-             # Loopback port bound on 127.0.0.1 when mode = \"sidecar\"\n\
+             # Port on 127.0.0.1 when mode = \"sidecar\"; 0 takes a free one\n\
              port = {}\n\
              # Readiness wait timeout (seconds) on lazy sidecar startup\n\
              startup_timeout_secs = {}\n\
@@ -425,7 +426,10 @@ impl MemoryEnv {
 
 impl EnvSource for MemoryEnv {
     fn get_nonempty(&self, name: &str) -> Option<String> {
-        self.vars.get(name).filter(|v| !v.trim().is_empty()).cloned()
+        self.vars
+            .get(name)
+            .filter(|v| !v.trim().is_empty())
+            .cloned()
     }
 }
 
@@ -496,7 +500,7 @@ mod tests {
         let legacy = "version = 1\nsearxng_url = \"http://127.0.0.1:8888\"\n";
         let parsed = WebSearchConfig::from_toml_str(legacy).unwrap();
         assert_eq!(parsed.searxng_url, "http://127.0.0.1:8888");
-        assert_eq!(parsed.searxng.mode, SearxngMode::Off);
+        assert_eq!(parsed.searxng.mode, SearxngMode::Sidecar);
         assert_eq!(parsed.searxng.port, DEFAULT_SEARXNG_PORT);
 
         let bounded = "version = 1\n[searxng]\nmode = \"sidecar\"\nport = 0\nstartup_timeout_secs = 999\nimage = \"   \"\n";

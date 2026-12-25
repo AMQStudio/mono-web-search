@@ -27,13 +27,19 @@ impl fmt::Display for SsrfError {
         match self {
             Self::InvalidUrl(msg) => write!(f, "invalid URL: {msg}"),
             Self::DisallowedScheme(scheme) => {
-                write!(f, "disallowed URL scheme '{scheme}': only http and https are allowed")
+                write!(
+                    f,
+                    "disallowed URL scheme '{scheme}': only http and https are allowed"
+                )
             }
             Self::MissingHost => write!(f, "URL must include a non-empty host"),
             Self::DisallowedPort(port) => write!(f, "port {port} is not in allow_ports"),
             Self::DnsResolutionFailed(msg) => write!(f, "cannot resolve host: {msg}"),
             Self::BlockedAddress { host, ip } => {
-                write!(f, "blocked private, loopback, or reserved address {ip} for host '{host}'")
+                write!(
+                    f,
+                    "blocked private, loopback, or reserved address {ip} for host '{host}'"
+                )
             }
         }
     }

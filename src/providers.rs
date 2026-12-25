@@ -118,10 +118,22 @@ pub fn search_web_with_sidecar(
     }
 
     Err(SearchChainError {
-        error: "no provider answered".to_owned(),
+        error: what_went_wrong(&tried).to_owned(),
         query: clean_query.to_owned(),
         tried,
     })
+}
+
+/// What the assistant can tell its owner when a search found nobody to ask.
+fn what_went_wrong(tried: &[ProviderAttempt]) -> &'static str {
+    let was = |reason: &str| tried.iter().any(|t| t.reason == reason);
+    if was("sidecar_preparing") {
+        "the search engine is being downloaded for the first time (about 300 MB): try again in a few minutes"
+    } else if was("sidecar_runtime_unavailable") {
+        "searching needs Podman or Docker on this computer, or the address of a SearXNG: tell the owner"
+    } else {
+        "no provider answered"
+    }
 }
 
 fn call_provider(
@@ -150,21 +162,17 @@ fn search_searxng(
     transport: &dyn WebTransport,
     sidecar: &dyn SearxngSidecarManager,
 ) -> Result<Vec<SearchResultItem>, ProviderStepError> {
-    let base = match config.searxng.mode {
-        SearxngMode::Sidecar => sidecar
+    let address = [config.searxng.url.trim(), config.searxng_url.trim()]
+        .into_iter()
+        .find(|url| !url.is_empty())
+        .map(str::to_owned)
+        .or_else(|| env.get_nonempty(ENV_SEARXNG_URL));
+    let base = match address {
+        Some(url) => url,
+        None if config.searxng.mode == SearxngMode::Sidecar => sidecar
             .ensure_started(&config.searxng, transport)
             .map_err(|err| ProviderStepError::Failed(err.code().to_owned()))?,
-        SearxngMode::External | SearxngMode::Off => {
-            if !config.searxng.url.trim().is_empty() {
-                config.searxng.url.trim().to_owned()
-            } else if !config.searxng_url.trim().is_empty() {
-                config.searxng_url.trim().to_owned()
-            } else if let Some(from_env) = env.get_nonempty(ENV_SEARXNG_URL) {
-                from_env
-            } else {
-                return Err(ProviderStepError::Skipped("missing_url".to_owned()));
-            }
-        }
+        None => return Err(ProviderStepError::Skipped("missing_url".to_owned())),
     };
 
     let mut url = Url::parse(&format!("{}/search", base.trim_end_matches('/')))
@@ -185,7 +193,10 @@ fn search_searxng(
 
     let mut out = Vec::new();
     if let Some(arr) = val.get("results").and_then(Value::as_array) {
-        for item in arr.iter().take(limit) {
+        for item in arr {
+            if out.len() == limit {
+                break;
+            }
             let title = item.get("title").and_then(Value::as_str).unwrap_or("");
             let link = item.get("url").and_then(Value::as_str).unwrap_or("");
             let snippet = item
@@ -417,7 +428,9 @@ fn push_if_valid(out: &mut Vec<SearchResultItem>, title: &str, url: &str, snippe
     let clean_url = url.trim();
     let valid_http = Url::parse(clean_url)
         .ok()
-        .is_some_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
+        .is_some_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
+        // `http:///go/x` has no host, but the parser takes `go` for one.
+        && !clean_url.contains(":///");
     if !valid_http {
         return;
     }
@@ -461,7 +474,10 @@ pub fn parse_duckduckgo_html(html: &str, limit: usize) -> Vec<SearchResultItem> 
     results
 }
 
-fn find_anchor_with_class(slice: &str, class_needle: &str) -> Option<(usize, usize, String, String)> {
+fn find_anchor_with_class(
+    slice: &str,
+    class_needle: &str,
+) -> Option<(usize, usize, String, String)> {
     let mut scan = 0usize;
     while let Some(rel_lt) = slice[scan..].find("<a") {
         let start = scan + rel_lt;
@@ -522,11 +538,8 @@ fn extract_class_element_text(slice: &str, class_needle: &str) -> Option<String>
 }
 
 fn has_html_class(attrs: &str, target: &str) -> bool {
-    extract_attr(attrs, "class").is_some_and(|classes| {
-        classes
-            .split_ascii_whitespace()
-            .any(|cls| cls == target)
-    })
+    extract_attr(attrs, "class")
+        .is_some_and(|classes| classes.split_ascii_whitespace().any(|cls| cls == target))
 }
 
 fn extract_attr(attrs: &str, name: &str) -> Option<String> {
@@ -535,8 +548,7 @@ fn extract_attr(attrs: &str, name: &str) -> Option<String> {
     let mut idx = 0usize;
     while let Some(found) = lower[idx..].find(&needle) {
         let pos = idx + found;
-        let boundary_ok = pos == 0
-            || attrs.as_bytes()[pos - 1].is_ascii_whitespace();
+        let boundary_ok = pos == 0 || attrs.as_bytes()[pos - 1].is_ascii_whitespace();
         if !boundary_ok {
             idx = pos + needle.len();
             continue;

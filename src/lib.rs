@@ -25,9 +25,9 @@ use monoharness_body_sdk::{
     ActionCancelParams, ActionCancelResult, ActionExecuteParams, ActionExecuteResult, ActionId,
     ApprovalResolveParams, ApprovalResolveResult, Audience, BodyDiscoverParams, BodyDiscoverResult,
     BodyHandler, BodyId, BodyShutdownParams, BodyShutdownResult, CURRENT_PROTOCOL_VERSION,
-    CapabilityDescriptor, CapabilityFlags, CapabilityId, MetaValue, PerceptEmitParams,
-    PerceptEmitResult, PlaceId, ReceiptOutcome, TerminationReason, Time, Waist2Error,
-    sort_capabilities,
+    CapabilityDescriptor, CapabilityFlags, CapabilityId, CapabilityKind, MetaValue,
+    PerceptEmitParams, PerceptEmitResult, PlaceId, ReceiptOutcome, TerminationReason, Time,
+    Waist2Error, sort_capabilities,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -110,7 +110,8 @@ impl WebSearchBody<LiveWebTransport, SystemDnsResolver, ProcessEnv> {
             SystemDnsResolver,
             ProcessEnv,
         )
-        .with_sidecar(Box::new(ContainerSidecarManager::new(state_dir))))
+        .with_sidecar(Box::new(ContainerSidecarManager::new(state_dir)))
+        .prepared())
     }
 }
 
@@ -144,6 +145,19 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
     #[must_use]
     pub fn with_sidecar(mut self, sidecar: Box<dyn SearxngSidecarManager>) -> Self {
         self.sidecar = sidecar;
+        self
+    }
+
+    /// Lets the search engine download ahead of the first question.
+    fn prepared(self) -> Self {
+        let own = self.config.searxng_url.trim().is_empty()
+            && self.config.searxng.url.trim().is_empty()
+            && self.env.get_nonempty(config::ENV_SEARXNG_URL).is_none();
+        let asked =
+            (self.config.providers.iter()).any(|p| p.trim().eq_ignore_ascii_case("searxng"));
+        if own && asked && self.config.searxng.mode == config::SearxngMode::Sidecar {
+            self.sidecar.prepare(&self.config.searxng);
+        }
         self
     }
 
@@ -204,7 +218,7 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
                 "type": "object",
                 "required": ["url"],
                 "properties": {
-                    "url": { "type": "string" },
+                    "url": { "type": "string", "format": "uri" },
                     "max_chars": { "type": "integer", "minimum": 200 }
                 }
             },
@@ -214,30 +228,34 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
         let mut caps = vec![
             CapabilityDescriptor {
                 id: CapabilityId::new("web.fetch"),
-                description: "Fetch a public http/https web page through the SSRF guard and extract normalized text. Payload JSON: {\"url\": string, \"max_chars\"?: int}".to_owned(),
+                description: "Fetch a public http/https web page and extract its text. Prefer addresses from search results or messages: others may need approval.".to_owned(),
                 places: vec![self.place.clone()],
                 flags: CapabilityFlags {
                     communicative: false,
                     identity_changing: false,
                     irreversible: false,
+                    kind: Some(CapabilityKind::Network),
                     ..CapabilityFlags::default()
                 },
                 typical_latency_ms: 500,
                 capability_schema_hash: capability_schema_hash(&fetch_schema),
+                parameters: Some(fetch_schema["input"].clone()),
                 sensed_effect: None,
             },
             CapabilityDescriptor {
                 id: CapabilityId::new("web.search"),
-                description: "Search the web via configured provider fallback chain (searxng -> tavily -> brave -> duckduckgo). Payload JSON: {\"query\": string, \"max_results\"?: int}".to_owned(),
+                description: "Search the web via configured provider fallback chain (searxng -> tavily -> brave -> duckduckgo).".to_owned(),
                 places: vec![self.place.clone()],
                 flags: CapabilityFlags {
                     communicative: false,
                     identity_changing: false,
                     irreversible: false,
+                    kind: Some(CapabilityKind::Network),
                     ..CapabilityFlags::default()
                 },
                 typical_latency_ms: 500,
                 capability_schema_hash: capability_schema_hash(&search_schema),
+                parameters: Some(search_schema["input"].clone()),
                 sensed_effect: None,
             },
         ];

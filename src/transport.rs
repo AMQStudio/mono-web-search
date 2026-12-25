@@ -227,10 +227,7 @@ impl MockWebTransport {
 impl WebTransport for MockWebTransport {
     fn send_request(&self, req: HttpRequest) -> Result<HttpResponse, String> {
         let url = req.url.clone();
-        self.recorded
-            .lock()
-            .expect("mock recorded lock")
-            .push(req);
+        self.recorded.lock().expect("mock recorded lock").push(req);
 
         {
             let mut routes = self.routes.lock().expect("mock routes lock");

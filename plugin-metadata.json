@@ -29,10 +29,10 @@
         "id": "Mode SearXNG"
       },
       "description": {
-        "en": "How SearXNG is run: off, external URL, or managed local sidecar container.",
-        "id": "Cara SearXNG dijalankan: off, URL eksternal, atau kontainer sidecar lokal terkelola."
+        "en": "sidecar runs SearXNG on this computer with Podman or Docker, external uses the address below, off uses neither.",
+        "id": "sidecar menjalankan SearXNG di komputer ini dengan Podman atau Docker, external memakai alamat di bawah, off tidak keduanya."
       },
-      "default": "off",
+      "default": "sidecar",
       "required": false,
       "secret": false,
       "options": ["off", "external", "sidecar"]
@@ -76,10 +76,10 @@
         "id": "Port Sidecar SearXNG"
       },
       "description": {
-        "en": "Loopback port bound on 127.0.0.1 when SearXNG sidecar is enabled.",
-        "id": "Port loopback di 127.0.0.1 saat sidecar SearXNG diaktifkan."
+        "en": "Port on 127.0.0.1 for SearXNG on this computer. 0 takes a free one.",
+        "id": "Port di 127.0.0.1 untuk SearXNG di komputer ini. 0 memakai yang kosong."
       },
-      "default": 18888,
+      "default": 0,
       "required": false,
       "secret": false
     },
@@ -177,10 +177,10 @@
   "locales": {
     "en": {
       "display_name": "Web Search",
-      "summary": "Let the agent look things up on the web and read the pages it finds.",
+      "summary": "Let the assistant look things up on the web and read the pages it finds.",
       "description": "Searches the web through your chosen provider and fetches pages as clean text, with guards against dangerous or internal addresses.",
-      "setup_guidance": "Pick a provider in web-search.toml. Add TAVILY_API_KEY or BRAVE_API_KEY only if your provider needs a key; no key is needed for the free options.",
-      "permissions": "The agent can request public web pages through the configured provider. Private or loopback addresses are refused, and provider keys stay in environment variables.",
+      "setup_guidance": "Nothing to set up when Podman or Docker is on this computer: SearXNG, a free search engine, is downloaded once (about 300 MB). A SearXNG elsewhere, or a key of Tavily or Brave, works too.",
+      "permissions": "The assistant can request public web pages through the configured provider. Private or loopback addresses are refused, and provider keys stay in environment variables.",
       "labels": {
         "web.search": "Web Search",
         "web.fetch": "Read Web Pages"
@@ -188,10 +188,10 @@
     },
     "id": {
       "display_name": "Web Search",
-      "summary": "Biarkan agen mencari informasi di web dan membaca halaman yang ditemukan.",
-      "description": "Mencari di web melalui penyedia pilihan Anda dan mengambil halaman sebagai teks bersih, dengan penjagaan terhadap alamat berbahaya atau internal.",
-      "setup_guidance": "Pilih penyedia di web-search.toml. Tambahkan TAVILY_API_KEY atau BRAVE_API_KEY hanya jika penyedia Anda memerlukan kunci; opsi gratis tidak memerlukan kunci.",
-      "permissions": "Agen dapat meminta halaman web publik melalui penyedia yang dikonfigurasi. Alamat pribadi atau loopback ditolak, dan kunci penyedia tetap berada di variabel lingkungan.",
+      "summary": "Biarkan asisten mencari informasi di web dan membaca halaman yang ditemukan.",
+      "description": "Mencari di web melalui penyedia pilihan kamu dan mengambil halaman sebagai teks bersih, dengan penjagaan terhadap alamat berbahaya atau internal.",
+      "setup_guidance": "Tidak perlu mengatur apa pun bila ada Podman atau Docker di komputer ini: mesin pencari gratis SearXNG diunduh sekali (sekitar 300 MB). SearXNG di tempat lain, atau kunci Tavily atau Brave, juga bisa.",
+      "permissions": "Asisten dapat meminta halaman web publik melalui penyedia yang dikonfigurasi. Alamat pribadi atau loopback ditolak, dan kunci penyedia tetap berada di variabel lingkungan.",
       "labels": {
         "web.search": "Pencarian Web",
         "web.fetch": "Baca Halaman Web"
@@ -203,27 +203,5 @@
     "waist2": "monoharness.body.v1",
     "protocol_version": "1.0",
     "capabilities": ["web.search", "web.fetch"]
-  },
-  "capability_meta": {
-    "web.search": {
-      "activity_label_i18n": {
-        "en": "Searching the web",
-        "id": "Mencari di web"
-      },
-      "completed_label_i18n": {
-        "en": "Searched the web",
-        "id": "Mencari di web"
-      }
-    },
-    "web.fetch": {
-      "activity_label_i18n": {
-        "en": "Reading web page",
-        "id": "Membaca halaman web"
-      },
-      "completed_label_i18n": {
-        "en": "Read web page",
-        "id": "Membaca halaman web"
-      }
-    }
   }
 }
