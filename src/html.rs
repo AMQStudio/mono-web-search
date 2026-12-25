@@ -60,7 +60,6 @@ pub fn extract_html_text(html: &str, max_chars: usize) -> ExtractedPage {
     let mut raw_text = String::with_capacity(html.len().min(32_768));
     let mut raw_title = String::new();
 
-    let mut drop_depth: usize = 0;
     let mut in_title = false;
     let mut pos = 0usize;
     let bytes = html.as_bytes();
@@ -68,7 +67,7 @@ pub fn extract_html_text(html: &str, max_chars: usize) -> ExtractedPage {
     while pos < bytes.len() {
         if let Some(rel_lt) = html[pos..].find('<') {
             let chunk = &html[pos..pos + rel_lt];
-            if drop_depth == 0 && !chunk.is_empty() {
+            if !chunk.is_empty() {
                 if in_title {
                     raw_title.push_str(chunk);
                 } else {
@@ -87,13 +86,11 @@ pub fn extract_html_text(html: &str, max_chars: usize) -> ExtractedPage {
             }
 
             let Some(tag_end_rel) = find_tag_end(&html[pos..]) else {
-                // Unclosed `<`; treat remainder as plain text if not dropping.
-                if drop_depth == 0 {
-                    if in_title {
-                        raw_title.push_str(&html[pos..]);
-                    } else {
-                        raw_text.push_str(&html[pos..]);
-                    }
+                // Unclosed `<`: the rest is plain text.
+                if in_title {
+                    raw_title.push_str(&html[pos..]);
+                } else {
+                    raw_text.push_str(&html[pos..]);
                 }
                 break;
             };
@@ -119,15 +116,14 @@ pub fn extract_html_text(html: &str, max_chars: usize) -> ExtractedPage {
             }
 
             if DROP_TAGS.contains(&tag_name.as_str()) {
-                if is_closing {
-                    drop_depth = drop_depth.saturating_sub(1);
-                } else if !is_self_closing {
-                    drop_depth = drop_depth.saturating_add(1);
+                // What is inside is no HTML: a script may hold `<` and even `<script>` as text.
+                if !is_closing && !is_self_closing {
+                    pos = after_closing_tag(html, pos, &tag_name).unwrap_or(bytes.len());
                 }
                 continue;
             }
 
-            if tag_name == "title" && drop_depth == 0 {
+            if tag_name == "title" {
                 if is_closing {
                     in_title = false;
                 } else if !is_self_closing {
@@ -136,17 +132,15 @@ pub fn extract_html_text(html: &str, max_chars: usize) -> ExtractedPage {
                 continue;
             }
 
-            if drop_depth == 0 && !in_title && BLOCK_TAGS.contains(&tag_name.as_str()) {
+            if !in_title && BLOCK_TAGS.contains(&tag_name.as_str()) {
                 raw_text.push(' ');
             }
         } else {
             let chunk = &html[pos..];
-            if drop_depth == 0 {
-                if in_title {
-                    raw_title.push_str(chunk);
-                } else {
-                    raw_text.push_str(chunk);
-                }
+            if in_title {
+                raw_title.push_str(chunk);
+            } else {
+                raw_text.push_str(chunk);
             }
             break;
         }
@@ -274,6 +268,19 @@ fn decode_entity_body(entity: &str) -> Option<char> {
     }
 }
 
+/// The position after the next `</name …>`.
+fn after_closing_tag(html: &str, from: usize, name: &str) -> Option<usize> {
+    let mut pos = from;
+    loop {
+        pos += html[pos..].find("</")? + 2;
+        let is_it = (html.as_bytes().get(pos..pos + name.len()))
+            .is_some_and(|found| found.eq_ignore_ascii_case(name.as_bytes()));
+        if is_it {
+            return Some(pos + html[pos..].find('>')? + 1);
+        }
+    }
+}
+
 fn find_tag_end(slice: &str) -> Option<usize> {
     let mut quote: Option<u8> = None;
     for (idx, byte) in slice.bytes().enumerate().skip(1) {
@@ -305,6 +312,7 @@ mod tests {
             <h1>Hello&nbsp;World</h1>
             <!-- hidden comment -->
             <p>First &lt;paragraph&gt; &quot;quoted&quot; &#39;ok&#39;.</p>
+            <script>if (1 < 2) document.write("<script src='x'>it's <style>");</SCRIPT >
             <noscript>Enable JS</noscript>
             <svg><text>Ignored SVG</text></svg>
             <div>Second   line   here.</div>

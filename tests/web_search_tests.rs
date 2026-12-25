@@ -595,7 +595,7 @@ impl SearxngSidecarManager for MockSidecarManager {
 }
 
 #[test]
-fn searxng_sidecar_off_by_default_never_starts_sidecar() {
+fn searxng_mode_off_never_starts_a_container() {
     let transport = MockWebTransport::new();
     transport.push_route(
         "https://html.duckduckgo.com/html/",
@@ -607,13 +607,10 @@ fn searxng_sidecar_off_by_default_never_starts_sidecar() {
         }),
     );
     let (mock_sidecar, starts, _stops) = MockSidecarManager::ok("http://127.0.0.1:18888");
-    let mut body = make_test_body(
-        WebSearchConfig::default(),
-        transport,
-        MockDnsResolver::new(),
-        MemoryEnv::new(),
-    )
-    .with_sidecar(Box::new(mock_sidecar));
+    let mut cfg = WebSearchConfig::default();
+    cfg.searxng.mode = SearxngMode::Off;
+    let mut body = make_test_body(cfg, transport, MockDnsResolver::new(), MemoryEnv::new())
+        .with_sidecar(Box::new(mock_sidecar));
     let mut runtime = PersistentBodyRuntime::new(None);
 
     let resp: Waist2Response<ActionExecuteResult> = dispatch_rpc(
@@ -645,7 +642,7 @@ fn searxng_sidecar_mode_lazily_starts_queries_blocks_ssrf_fetch_and_stops_on_shu
         Ok(HttpResponse {
             status: 200,
             headers: BTreeMap::new(),
-            body: br#"{"results":[{"title":"Sidecar Hit","url":"https://docs.rs/monoharness","content":"Found via managed sidecar"}]}"#.to_vec(),
+            body: br#"{"results":[{"title":"Without an address","url":"http:///go/v1/abc","content":""},{"title":"Sidecar Hit","url":"https://docs.rs/monoharness","content":"Found via managed sidecar"}]}"#.to_vec(),
         }),
     );
     let (mock_sidecar, starts, stops) = MockSidecarManager::ok("http://127.0.0.1:18888");
@@ -761,6 +758,7 @@ fn searxng_sidecar_runtime_unavailable_records_diagnostic_and_falls_through() {
         serde_json::from_str(rcpt.detail.as_deref().unwrap()).unwrap();
     assert_eq!(chain_err.tried[0].provider, "searxng");
     assert_eq!(chain_err.tried[0].reason, "sidecar_runtime_unavailable");
+    assert!(chain_err.error.contains("Podman or Docker"));
     assert!(chain_err.tried.iter().any(|t| t.provider == "duckduckgo"));
 }
 

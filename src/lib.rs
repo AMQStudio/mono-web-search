@@ -110,7 +110,8 @@ impl WebSearchBody<LiveWebTransport, SystemDnsResolver, ProcessEnv> {
             SystemDnsResolver,
             ProcessEnv,
         )
-        .with_sidecar(Box::new(ContainerSidecarManager::new(state_dir))))
+        .with_sidecar(Box::new(ContainerSidecarManager::new(state_dir)))
+        .prepared())
     }
 }
 
@@ -144,6 +145,19 @@ impl<T: WebTransport, D: DnsResolver, E: EnvSource> WebSearchBody<T, D, E> {
     #[must_use]
     pub fn with_sidecar(mut self, sidecar: Box<dyn SearxngSidecarManager>) -> Self {
         self.sidecar = sidecar;
+        self
+    }
+
+    /// Lets the search engine download ahead of the first question.
+    fn prepared(self) -> Self {
+        let own = self.config.searxng_url.trim().is_empty()
+            && self.config.searxng.url.trim().is_empty()
+            && self.env.get_nonempty(config::ENV_SEARXNG_URL).is_none();
+        let asked =
+            (self.config.providers.iter()).any(|p| p.trim().eq_ignore_ascii_case("searxng"));
+        if own && asked && self.config.searxng.mode == config::SearxngMode::Sidecar {
+            self.sidecar.prepare(&self.config.searxng);
+        }
         self
     }
 

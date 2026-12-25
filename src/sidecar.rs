@@ -1,6 +1,6 @@
-//! Opt-in managed SearXNG sidecar controller (`podman` / `docker`) for `plugin-web-search`.
+//! Managed SearXNG sidecar controller (`podman` / `docker`) for `plugin-web-search`.
 //!
-//! When `[searxng].mode = "sidecar"` is enabled in `web-search.toml`, [`ContainerSidecarManager`]
+//! With `[searxng].mode = "sidecar"` (the default) in `web-search.toml`, [`ContainerSidecarManager`]
 //! provisions a localhost-only `settings.yml` (enabling `format=json` and disabling loopback
 //! rate-limiting) under `MONOHARNESS_PLUGIN_STATE_DIR/searxng/`, lazily launches the SearXNG
 //! container on `127.0.0.1:<port>` on the first `web.search` call, polls until HTTP-ready, and
@@ -8,6 +8,7 @@
 
 use std::fmt;
 use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -21,6 +22,8 @@ use crate::transport::{HttpRequest, WebTransport};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SidecarError {
     RuntimeUnavailable(String),
+    /// The image is still being downloaded.
+    Preparing(String),
     ProvisionFailed(String),
     StartFailed(String),
     Timeout(String),
@@ -32,6 +35,7 @@ impl SidecarError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::RuntimeUnavailable(_) => "sidecar_runtime_unavailable",
+            Self::Preparing(_) => "sidecar_preparing",
             Self::ProvisionFailed(_) => "sidecar_provision_failed",
             Self::StartFailed(_) => "sidecar_start_failed",
             Self::Timeout(_) => "sidecar_timeout",
@@ -43,6 +47,7 @@ impl fmt::Display for SidecarError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::RuntimeUnavailable(m)
+            | Self::Preparing(m)
             | Self::ProvisionFailed(m)
             | Self::StartFailed(m)
             | Self::Timeout(m) => write!(f, "{m}"),
@@ -60,6 +65,9 @@ pub trait SearxngSidecarManager: Send + Sync {
         cfg: &SearxngExtensionConfig,
         transport: &dyn WebTransport,
     ) -> Result<String, SidecarError>;
+
+    /// Downloads what the first search needs, in the background.
+    fn prepare(&self, _cfg: &SearxngExtensionConfig) {}
 
     /// Stops and removes any managed sidecar container. Must be idempotent.
     fn stop(&self);
@@ -95,6 +103,7 @@ struct ManagedContainer {
 pub struct ContainerSidecarManager {
     state_dir: Option<PathBuf>,
     running: Mutex<Option<ManagedContainer>>,
+    download: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 impl ContainerSidecarManager {
@@ -104,11 +113,48 @@ impl ContainerSidecarManager {
         Self {
             state_dir,
             running: Mutex::new(None),
+            download: Mutex::new(None),
         }
+    }
+
+    /// Whether the image is here. When it is not, a download runs afterwards.
+    fn has_image(&self, runtime: &'static str, image: &str) -> bool {
+        let mut download = self
+            .download
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if download.as_ref().is_some_and(|d| !d.is_finished()) {
+            return false;
+        }
+        if quietly(runtime, &["image", "inspect", image]) {
+            return true;
+        }
+        let image = image.to_owned();
+        *download = Some(thread::spawn(move || {
+            quietly(runtime, &["pull", &image]);
+        }));
+        false
     }
 }
 
+/// Runs a command of the container program without output; `true` when it worked.
+fn quietly(runtime: &str, args: &[&str]) -> bool {
+    Command::new(runtime)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 impl SearxngSidecarManager for ContainerSidecarManager {
+    fn prepare(&self, cfg: &SearxngExtensionConfig) {
+        if let Ok(runtime) = detect_container_runtime(cfg.runtime) {
+            self.has_image(runtime, cfg.image.trim());
+        }
+    }
+
     fn ensure_started(
         &self,
         cfg: &SearxngExtensionConfig,
@@ -119,9 +165,7 @@ impl SearxngSidecarManager for ContainerSidecarManager {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let expected_url = format!("http://127.0.0.1:{}", cfg.port);
         if let Some(ref existing) = *guard
-            && existing.base_url == expected_url
             && is_container_running(existing.runtime, &existing.container_name)
         {
             return Ok(existing.base_url.clone());
@@ -131,28 +175,38 @@ impl SearxngSidecarManager for ContainerSidecarManager {
         }
 
         let runtime = detect_container_runtime(cfg.runtime)?;
+        if !self.has_image(runtime, cfg.image.trim()) {
+            return Err(SidecarError::Preparing(format!(
+                "'{}' is being downloaded",
+                cfg.image.trim()
+            )));
+        }
+        let port = match cfg.port {
+            0 => free_port()?,
+            port => port,
+        };
+        let expected_url = format!("http://127.0.0.1:{port}");
         let (work_dir, owned_temp) = match &self.state_dir {
             Some(base) => (base.join("searxng"), None),
             None => {
                 let dir = std::env::temp_dir().join(format!(
                     "monoharness-searxng-{}-{}",
                     std::process::id(),
-                    cfg.port
+                    port
                 ));
                 (dir.clone(), Some(dir))
             }
         };
 
         let provisioned = provision_searxng_dir(&work_dir, cfg)?;
-        let container_name = format!("monoharness-searxng-{}", cfg.port);
+        let container_name = format!("monoharness-searxng-{port}");
 
-        // Remove any stale container with the same name left over from an ungraceful exit.
-        let _ = Command::new(runtime)
-            .args(["rm", "-f", &container_name])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        // Only a container of this installation is removed, left over after a power cut.
+        let name_file = work_dir.join("container");
+        if let Ok(old) = fs::read_to_string(&name_file) {
+            quietly(runtime, &["rm", "-f", old.trim()]);
+        }
+        let _ = fs::write(&name_file, &container_name);
 
         let mut cmd = Command::new(runtime);
         cmd.args([
@@ -162,7 +216,7 @@ impl SearxngSidecarManager for ContainerSidecarManager {
             "--name",
             &container_name,
             "-p",
-            &format!("127.0.0.1:{}:8080", cfg.port),
+            &format!("127.0.0.1:{port}:8080"),
             "-v",
             &format!(
                 "{}:/etc/searxng/settings.yml:ro",
@@ -240,12 +294,20 @@ impl Drop for ContainerSidecarManager {
     }
 }
 
+fn free_port() -> Result<u16, SidecarError> {
+    TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .map_err(|e| SidecarError::StartFailed(format!("no free port: {e}")))
+}
+
 struct ProvisionedPaths {
     settings_path: PathBuf,
     py_dir: Option<PathBuf>,
 }
 
-/// Renders the managed SearXNG `settings.yml` enabling JSON output and reliable engines.
+/// Renders the managed SearXNG `settings.yml`: JSON output, and engines that answer the question.
+/// Bing is off: for questions that are not English it returned pages about something else.
 #[must_use]
 pub fn render_searxng_settings_yaml(secret_key: &str) -> String {
     format!(
@@ -268,9 +330,10 @@ pub fn render_searxng_settings_yaml(secret_key: &str) -> String {
          \x20\x20- name: brave\n\
          \x20\x20\x20\x20disabled: false\n\
          \x20\x20- name: bing\n\
-         \x20\x20\x20\x20disabled: false\n\
+         \x20\x20\x20\x20disabled: true\n\
          \x20\x20- name: google cse\n\
          \x20\x20\x20\x20disabled: false\n\
+         \x20\x20\x20\x20weight: 2\n\
          \x20\x20- name: wikipedia\n\
          \x20\x20\x20\x20disabled: false\n\
          \x20\x20- name: bing news\n\
@@ -398,14 +461,7 @@ fn detect_container_runtime(preferred: ContainerRuntime) -> Result<&'static str,
         ContainerRuntime::Docker => &["docker"],
     };
     for &bin in candidates {
-        let ok = Command::new(bin)
-            .arg("--version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
-        if ok {
+        if quietly(bin, &["--version"]) {
             return Ok(bin);
         }
     }
@@ -462,18 +518,11 @@ fn wait_until_ready(
 }
 
 fn stop_managed_container(managed: &ManagedContainer) {
-    let _ = Command::new(managed.runtime)
-        .args(["stop", "-t", "2", &managed.container_name])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    let _ = Command::new(managed.runtime)
-        .args(["rm", "-f", &managed.container_name])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    quietly(
+        managed.runtime,
+        &["stop", "-t", "2", &managed.container_name],
+    );
+    quietly(managed.runtime, &["rm", "-f", &managed.container_name]);
     if let Some(ref tmp) = managed.temp_dir {
         let _ = fs::remove_dir_all(tmp);
     }
